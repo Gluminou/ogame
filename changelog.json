@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.11.0",
+    "date": "2026-11-28",
+    "notes": [
+      "Cibles : carte des espionnages, une case par tranche de 10 systèmes, avec le nombre de rapports, les zones rentables en vert, tes planètes et les zones proches jamais sondées ; toucher une case filtre la liste sur cette zone"
+    ]
+  },
+  {
     "version": "1.10.4",
     "date": "2026-11-28",
     "notes": [

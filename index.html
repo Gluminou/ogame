@@ -85,7 +85,7 @@ table.t th{color:var(--mut);font-weight:500}
 .tgc .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .tgc .hd b{font-size:15px}.tgc .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
 .tgc .grid3 div{background:#0e1529;border-radius:6px;padding:5px 7px}.tgc .grid3>div>span:first-child{display:block;color:var(--mut);font-size:11px}
-.tg-sortm{display:none}@media (max-width:759px){.tg-sortm{display:flex}}.tgc .fl{margin:6px 0}.tgc .btns{display:flex;gap:6px;justify-content:flex-end}
+.tgm-g{display:flex;gap:8px;align-items:flex-start;margin:4px 0}.tgm-l{font-size:12px;color:var(--mut);width:22px;padding-top:4px}.tgm-row{display:grid;grid-template-columns:repeat(25,1fr);gap:2px;flex:1}@media (max-width:759px){.tgm-row{grid-template-columns:repeat(10,1fr)}}.tgm-c{all:unset;box-sizing:border-box;height:22px;border-radius:4px;border:1px solid var(--line);font-size:10px;text-align:center;line-height:20px;cursor:pointer}.tgm-c.old{border-style:dashed}.tgm-c.gap{color:#f59e0b;border-color:rgba(245,158,11,.5)}.tgm-c.own{box-shadow:inset 0 0 0 2px #fbbf24}.tgm-c.sel{outline:2px solid var(--acc);outline-offset:1px}.tg-sortm{display:none}@media (max-width:759px){.tg-sortm{display:flex}}.tgc .fl{margin:6px 0}.tgc .btns{display:flex;gap:6px;justify-content:flex-end}
 .pstat b.red{color:var(--urg)}.pstat{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 14px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}.pstat b{color:var(--txt)}
 .lv3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:10px 14px;font-size:12px}
 .lvh{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin-bottom:4px;font-weight:600}
@@ -1394,9 +1394,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.10.4";
+const APP_RELEASE="1.11.0";
 const APP_DATE="2026-11-28";
-const APP_VERSION="202611280841"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202611281148"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2139,6 +2139,33 @@ function raidInfo(coords, reportAt){
 function tgPrefs(){ let p = null; try { p = JSON.parse(store.get('og_tgview') || 'null'); } catch(e){}
   if (!p || !p.col) { const old = store.get('og_tgsort'); p = { col: old === 'age' || old === 'old' ? 'age' : 'perH', dir: old === 'old' ? -1 : old === 'age' ? 1 : -1 }; }
   p.f = p.f || {}; return p; }
+// map of the spied planets: one cell per 10 systems, coloured by the best gain per hour found there,
+// your planets outlined, near zones with no report flagged: where to spy next
+function tgMapHtml(rows, P, now){
+  const res = CS.parsed || { planets: [], server: {} }, f = OG.fmt, W = 10, NS = 499;
+  const pc = s => { const m = String(s || '').match(/(\d+):(\d+):(\d+)/); return m ? [+m[1], +m[2], +m[3]] : null; };
+  const mine = res.planets.map(p => pc(p.coords)).filter(Boolean);
+  const cells = {}; rows.forEach(x => { const c = pc(x.e.r.coords); if (!c) return; const k = c[0] + ':' + Math.floor((c[1] - 1) / W);
+    const o = cells[k] || (cells[k] = { n: 0, best: null, fresh: 0, ok: 0 }); o.n++; if (now - x.tg.at < 3 * 864e5) o.fresh++;
+    if (x.e.ok) { o.ok++; if (o.best == null || x.e.perH > o.best) o.best = x.e.perH; } });
+  const gals = [...new Set([...mine.map(c => c[0]), ...rows.map(x => (pc(x.e.r.coords) || [])[0]).filter(Boolean)])].sort((a, b) => a - b);
+  if (!gals.length) return '';
+  const top = Math.max(1, ...Object.values(cells).map(o => o.best || 0));
+  const near = new Set(); mine.forEach(([g, s]) => { for (let d = -30; d <= 30; d++) { const s2 = s + d; if (s2 >= 1 && s2 <= NS) near.add(g + ':' + Math.floor((s2 - 1) / W)); } });
+  const zone = P.f.zone || '';
+  const grid = gals.map(g => { const out = [];
+    for (let b = 0; b * W < NS; b++) { const k = g + ':' + b, o = cells[k], own = mine.some(c => c[0] === g && Math.floor((c[1] - 1) / W) === b);
+      let bg = 'transparent', fg = 'var(--mut)';
+      if (o) { if (o.best != null) { const a = 0.25 + 0.75 * Math.min(1, o.best / top); bg = `rgba(74,222,128,${a.toFixed(2)})`; fg = a > 0.6 ? '#0b1020' : 'var(--txt)'; } else bg = 'rgba(148,163,184,.28)'; }
+      const gap = !o && near.has(k);
+      const tip = `${g}:${b * W + 1}-${Math.min(NS, b * W + W)}` + (o ? ` · ${o.n} rapport${o.n > 1 ? 's' : ''}, ${o.ok} rentable${o.ok > 1 ? 's' : ''}${o.best != null ? `, meilleur ${f(o.best)}/h` : ''}${o.fresh < o.n ? `, ${o.n - o.fresh} de plus de 3 j` : ''}` : gap ? ' · près de chez toi, jamais sondé' : ' · aucun rapport') + (own ? ' · ta planète' : '');
+      out.push(`<button class="tgm-c${own ? ' own' : ''}${gap ? ' gap' : ''}${zone === k ? ' sel' : ''}${o && o.fresh < o.n ? ' old' : ''}" data-zone="${k}" title="${tip}" aria-label="${tip}" style="background:${bg};color:${fg}">${o ? o.n : gap ? '?' : ''}</button>`); }
+    return `<div class="tgm-g"><div class="tgm-l">G${g}</div><div class="tgm-row">${out.join('')}</div></div>`; }).join('');
+  const gaps = [...near].filter(k => !cells[k]).length;
+  return `<details class="panel" id="tgMap" ${P.map === false ? '' : 'open'} style="padding:12px 14px;margin:0 0 10px"><summary style="cursor:pointer;font-weight:600;font-family:inherit;font-size:15px">Carte des espionnages <span class="note" style="font-weight:400;font-size:12px">${rows.length} rapport${rows.length > 1 ? 's' : ''}${gaps ? ` · ${gaps} zone${gaps > 1 ? 's' : ''} proche${gaps > 1 ? 's' : ''} jamais sondée${gaps > 1 ? 's' : ''}` : ''}</span></summary>
+    <div class="note" style="font-size:12px;margin:6px 0 8px">Une case = 10 systèmes, le chiffre = rapports. Vert : cibles rentables (plus foncé = meilleur gain par heure) ; gris : rien de rentable ; pointillé : case de plus de 3 jours ; cadre doré : ta planète ; « ? » : à 30 systèmes ou moins d'une de tes planètes, jamais sondé. Touche une case pour n'afficher que ses cibles.</div>
+    ${grid}</details>`;
+}
 function renderTargets(){
   if (!$('tgOut')) return;
   const res = CS.parsed; const S = settings();
@@ -2175,6 +2202,7 @@ function renderTargets(){
   const shown = rows.filter(x => { const e = x.e;
     if (F.ok && !e.ok) return false; if (F.pos && (e.unknown || !(e.gain > 0))) return false; if (F.noRaid && x.raid) return false;
     if (F.age && now - x.tg.at > F.age * 3600000) return false; if (F.loot && (e.lootWant || 0) < F.loot) return false; if (F.noUnknown && e.unknown) return false;
+    if (F.zone) { const m = String(e.r.coords || '').match(/(\d+):(\d+):/); if (!m || F.zone !== m[1] + ':' + Math.floor((+m[2] - 1) / 10)) return false; }
     if (q && !((e.r.player || '').toLowerCase().includes(q) || (e.r.coords || '').includes(q))) return false; return true; });
   const vf = val[P.col] || val.perH, tie = (a, b) => (val.perH(b) ?? -1e18) - (val.perH(a) ?? -1e18);
   shown.sort((a, b) => { const va = vf(a), vb = vf(b); if (va == null || vb == null) return va == null && vb == null ? tie(a, b) : va == null ? 1 : -1;
@@ -2192,13 +2220,14 @@ function renderTargets(){
       const cells = [['Rapport', repCell(x)], ['Butin', f(e.lootWant)], ['Défense', defCell(e)]].concat(e.unknown ? [['Victoire', '<b class="warnc">À resonder</b>']] :
         [['Victoire', winCell(e)], ['Gain net', gainCell(e)], ['Gain / h', e.ok ? f(e.perH) : '–']]).concat(x.raid ? [['Dernier raid', raidCell(x)]] : []);
       return `<div class="tgc"><div class="hd"><div>${name(e)}</div><div class="btns">${btn(x, i)}</div></div><div class="grid3">${cells.map(([l, v]) => `<div><span>${l}</span>${v}</div>`).join('')}</div></div>`; }).join('') + '</div>';
-  const nF = ['ok', 'pos', 'noRaid', 'age', 'loot', 'noUnknown'].filter(k => F[k]).length + (q ? 1 : 0);
+  const nF = ['ok', 'pos', 'noRaid', 'age', 'loot', 'noUnknown', 'zone'].filter(k => F[k]).length + (q ? 1 : 0);
+  const zoneTag = F.zone ? (([g, b]) => `<button class="ghost" id="tgZoneX" style="padding:5px 10px;font-size:13px">Zone ${g}:${+b * 10 + 1}-${+b * 10 + 10} ✕</button>`)(F.zone.split(':')) : '';
   const opt = (id, cur, list) => `<select id="${id}" style="padding:5px 8px;font-size:13px">${list.map(([v, l]) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const chk = (k, l) => `<label class="chk" style="font-size:13px;margin:0"><input type="checkbox" data-f="${k}"${F[k] ? ' checked' : ''}> ${l}</label>`;
   const bar = `<div class="tgsort" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px">
     <span class="tg-sortm" style="gap:6px;align-items:center"><span class="note">Trier :</span>${opt('tgCol', P.col, COLS.map(([c, l]) => [c, l]))}<button class="ghost" id="tgDir" style="padding:5px 10px;font-size:13px" aria-label="Inverser l'ordre">${P.dir > 0 ? '▲' : '▼'}</button></span>
     <button class="${nF ? '' : 'ghost'}" id="tgFiltBtn" style="padding:6px 12px;font-size:13px">Filtres${nF ? ` (${nF})` : ''}</button>
-    <span class="note" style="font-size:12px">${shown.length === all ? all + ' cible' + (all > 1 ? 's' : '') : `${shown.length} sur ${all}`}</span>
+    ${zoneTag}<span class="note" style="font-size:12px">${shown.length === all ? all + ' cible' + (all > 1 ? 's' : '') : `${shown.length} sur ${all}`}</span>
     <button class="${moved ? '' : 'ghost'}" id="tgRedo" style="padding:6px 12px;font-size:13px;margin-left:auto" title="Refaire tous les calculs avec ta flotte actuelle">Recalculer</button>
     ${moved ? `<span class="warnc" style="flex-basis:100%;font-size:12px">Ta flotte ou tes missiles ont changé depuis le calcul de ${moved} cible${moved > 1 ? 's' : ''}. « Recalculer » met les résultats à jour.</span>` : ''}
     <div id="tgFilt" style="flex-basis:100%;display:${TG.fOpen ? 'flex' : 'none'};flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px">
@@ -2208,7 +2237,7 @@ function renderTargets(){
       <input id="tgFQ" type="search" placeholder="Joueur ou coordonnées" value="${esc(F.q || '')}" style="flex:1;min-width:150px;padding:5px 8px;font-size:16px">
       ${nF ? '<button class="ghost" id="tgFReset" style="padding:5px 10px;font-size:13px">Tout afficher</button>' : ''}
     </div></div>`;
-  $('tgOut').innerHTML = bar + (shown.length ? cardsHtml + `<div class="panel tg-wide" style="padding:0;overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr>${COLS.map(([c, l]) => `<th data-col="${c}" style="cursor:pointer;user-select:none;white-space:nowrap${c === 'name' ? ';text-align:left' : ''}">${l}${arrow(c)}</th>`).join('')}<th></th></tr></thead><tbody>${shown.map((x, i) => { const e = x.e;
+  $('tgOut').innerHTML = tgMapHtml(rows, P, now) + bar + (shown.length ? cardsHtml + `<div class="panel tg-wide" style="padding:0;overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr>${COLS.map(([c, l]) => `<th data-col="${c}" style="cursor:pointer;user-select:none;white-space:nowrap${c === 'name' ? ';text-align:left' : ''}">${l}${arrow(c)}</th>`).join('')}<th></th></tr></thead><tbody>${shown.map((x, i) => { const e = x.e;
     return `<tr><td style="text-align:left;color:var(--txt);white-space:nowrap">${name(e)}</td><td>${repCell(x)}</td><td>${f(e.lootWant)}</td><td>${defCell(e)}</td>
       ${e.unknown ? '<td colspan="3" class="warnc" style="text-align:center"><b>À resonder</b></td>' : `<td>${winCell(e)}</td><td style="font-weight:600">${gainCell(e)}</td><td>${e.ok ? f(e.perH) : '–'}</td>`}
       <td>${raidCell(x)}</td><td style="white-space:nowrap">${btn(x, i)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="panel note">Aucune cible ne passe ces filtres.</div>');
@@ -2223,6 +2252,9 @@ function renderTargets(){
   let qt; $('tgFQ').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { F.q = $('tgFQ').value; const pos = $('tgFQ').selectionStart; save(); const el = $('tgFQ'); el.focus(); try { el.setSelectionRange(pos, pos); } catch(e){} }, 300); };
   if ($('tgFReset')) $('tgFReset').onclick = () => { P.f = {}; save(); };
   const rowsOut = shown;
+  $('tgOut').querySelectorAll('[data-zone]').forEach(b => b.onclick = () => { P.f.zone = P.f.zone === b.dataset.zone ? '' : b.dataset.zone; save(); });
+  if ($('tgZoneX')) $('tgZoneX').onclick = () => { P.f.zone = ''; save(); };
+  if ($('tgMap')) $('tgMap').addEventListener('toggle', () => { const o = $('tgMap').open; if ((P.map !== false) !== o) { P.map = o; store.set('og_tgview', JSON.stringify(P)); } });
   if ($('tgRedo')) $('tgRedo').onclick = () => { TG.force = true; renderTargets(); };
   $('tgOut').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { TG.list = TG.list.filter(x => x.key !== b.dataset.del); tgSave(); renderTargets(); });
   $('tgOut').querySelectorAll('[data-sim]').forEach(b => b.onclick = () => { const { tg, e } = rowsOut[+b.dataset.sim];
