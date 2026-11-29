@@ -1421,9 +1421,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.15.1";
+const APP_RELEASE="1.15.2";
 const APP_DATE="2026-11-29";
-const APP_VERSION="202611290052"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202611290054"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1781,20 +1781,26 @@ function globalPlan(res, S, dz){
   const pot = [0, 1, 2].map(i => P.reduce((a, x) => a + stock[x.p.name][i], 0));
   const sp = 7500 * (1 + 0.1 * (res.R.rComb || 0) + (S.collector ? 1 : 0)), fs = (res.server && res.server.speedPeace) || 1;
   const near = pl => P.filter(x => x.p.name !== pl).map(x => ({ n: x.p.name, h: OG.flight(x.p, byName[pl].p, sp, fs).h })).sort((a, b) => a.h - b.h);
-  const transfers = {};
+  // 1. what starts now: the pot covers it
   for (const a of acts) {
-    if ([0, 1, 2].every(i => pot[i] >= (a.cost[i] || 0))) {
-      const own = stock[a.pl], moves = [];
-      [0, 1, 2].forEach(i => { let need = Math.max(0, (a.cost[i] || 0) - own[i]); own[i] = Math.max(0, own[i] - (a.cost[i] || 0));
-        for (const s of near(a.pl)) { if (need <= 0) break; const take = Math.min(need, stock[s.n][i]); if (take <= 0) continue;
-          stock[s.n][i] -= take; need -= take; moves.push({ from: s.n, i, n: take });
-          const k = s.n + '→' + a.pl; (transfers[k] = transfers[k] || { from: s.n, to: a.pl, r: [0, 0, 0], h: s.h }).r[i] += take; } });
-      [0, 1, 2].forEach(i => pot[i] -= (a.cost[i] || 0)); a.moves = moves; a.now = true;
-    } else {
-      a.eta = Math.max(...[0, 1, 2].map(i => (a.cost[i] || 0) > pot[i] ? ((a.cost[i] || 0) - pot[i]) / Math.max(prod[i], 1) : 0));
-      [0, 1, 2].forEach(i => pot[i] = Math.max(0, pot[i] - (a.cost[i] || 0)));
-    }
+    if ([0, 1, 2].every(i => pot[i] >= (a.cost[i] || 0))) { [0, 1, 2].forEach(i => pot[i] -= (a.cost[i] || 0)); a.now = true; }
+    else { a.eta = Math.max(...[0, 1, 2].map(i => (a.cost[i] || 0) > pot[i] ? ((a.cost[i] || 0) - pot[i]) / Math.max(prod[i], 1) : 0));
+      [0, 1, 2].forEach(i => pot[i] = Math.max(0, pot[i] - (a.cost[i] || 0))); }
   }
+  // 2. per planet, what it needs for its own steps against what it has: a planet short of a resource never sends that resource
+  const need = {}; P.forEach(x => need[x.p.name] = [0, 0, 0]);
+  acts.filter(a => a.now).forEach(a => [0, 1, 2].forEach(i => need[a.pl][i] += a.cost[i] || 0));
+  const short = {}, spare = {};
+  P.forEach(x => { const n = x.p.name; short[n] = [0, 1, 2].map(i => Math.max(0, need[n][i] - stock[n][i])); spare[n] = [0, 1, 2].map(i => Math.max(0, stock[n][i] - need[n][i])); });
+  // 3. fill each shortage from the nearest planets with spare, one trip per source when it can cover everything
+  const transfers = {}, add = (from, to, i, n, h) => { const k = from + '→' + to; (transfers[k] = transfers[k] || { from, to, r: [0, 0, 0], h }).r[i] += n; spare[from][i] -= n; short[to][i] -= n; };
+  P.map(x => x.p.name).filter(n => short[n].some(v => v > 0)).sort((a, b) => msu(short[b]) - msu(short[a])).forEach(to => {
+    const src = near(to); const one = src.find(s => [0, 1, 2].every(i => spare[s.n][i] >= short[to][i]));
+    if (one) { [0, 1, 2].forEach(i => { if (short[to][i] > 0) add(one.n, to, i, short[to][i], one.h); }); return; }
+    [0, 1, 2].forEach(i => { for (const s of src) { if (short[to][i] <= 0) break; const n = Math.min(short[to][i], spare[s.n][i]); if (n > 0) add(s.n, to, i, n, s.h); } });
+  });
+  acts.forEach(a => { if (a.now) a.moves = Object.values(transfers).filter(t => t.to === a.pl).map(t => ({ from: t.from, r: t.r })); });
+  P.forEach(x => [0, 1, 2].forEach(i => stock[x.p.name][i] = spare[x.p.name][i]));
   const busy = new Set(acts.filter(a => a.now).map(a => a.pl)), idle = P.filter(x => !busy.has(x.p.name) && msu(stock[x.p.name]) > 2e5).map(x => x.p.name);
   return { acts, transfers: Object.values(transfers).filter(t => t.r.some(n => n > 0)), idle, stock };
 }
@@ -1814,7 +1820,7 @@ function empireHtml(res, S, dz){
     : `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 0">Aucun pour l'instant : chaque planète finance ses constructions.${g.idle.length ? ` Rien de rentable à lancer sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes suivantes.` : ''}</p></div>`;
   const rows = g.acts.map((a, i) => `<div style="display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;padding:9px 0 9px 8px;border-top:1px solid var(--line);border-left:3px solid ${CAT[catOf(a)][1]}">
       <div class="note" style="font-weight:700">${i + 1}</div>
-      <div>${chip(catOf(a))} <b>${esc(a.what)}</b> <span class="note" style="font-size:12px">· ${esc(a.pl)}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · avec ${a.moves.map(m => `${f(m.n)} ${'MCD'[m.i]} de ${esc(m.from)}`).join(', ')}` : ''}</span></div>
+      <div>${chip(catOf(a))} <b>${esc(a.what)}</b> <span class="note" style="font-size:12px">· ${esc(a.pl)}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · ${esc(a.pl)} reçoit des ressources de ${a.moves.map(m => esc(m.from)).join(', ')}` : ''}</span></div>
       <div style="text-align:right;white-space:nowrap;font-size:12.5px">${a.now ? '<b class="ok">maintenant</b>' : `<span class="warnc">dans ${fmtDur(a.eta)}</span>`}</div></div>`).join('');
   return mv + `<div class="panel"><h2>Constructions, de la plus urgente à la moins urgente</h2>
     <p class="note" style="margin:6px 0 8px">Une étape par file : bâtiments, formes de vie, recherche de forme de vie et chantier spatial de chaque planète, plus le laboratoire. Urgences d'abord, puis défense, puis ce qui se rembourse le plus vite, toutes catégories mélangées. Chaque file avance en parallèle : l'ordre décide seulement à quoi va ton stock en premier quand il ne suffit pas pour tout. Ton stock total est un seul pot : « maintenant » si le pot couvre l'étape (avec les transports ci-dessus), sinon le temps pour réunir les ressources.</p>
