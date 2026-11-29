@@ -1,9 +1,8 @@
 {
-  "v": "202611290254",
-  "version": "1.16.3",
+  "v": "202611291353",
+  "version": "1.16.4",
   "date": "2026-11-29",
   "notes": [
-    "Flotte et Empire : un renfort de quelques vaisseaux (moins de 1 % de ta flotte) n'est plus proposé à la construction ; la cible est notée « ta flotte suffit presque déjà »",
-    "Empire : la planète passe en tête de la deuxième ligne, deux lignes par construction"
+    "Historique : les attaques subies sont reconnues même quand l'historique se charge avant l'export (elles apparaissaient comme des raids), et par ton nom de joueur ; les anciens rapports sont reclassés automatiquement"
   ]
 }

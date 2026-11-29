@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.16.4",
+    "date": "2026-11-29",
+    "notes": [
+      "Historique : les attaques subies sont reconnues même quand l'historique se charge avant l'export (elles apparaissaient comme des raids), et par ton nom de joueur ; les anciens rapports sont reclassés automatiquement"
+    ]
+  },
+  {
     "version": "1.16.3",
     "date": "2026-11-29",
     "notes": [

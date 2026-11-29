@@ -385,7 +385,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.16.3";
+const APP_RELEASE="1.16.4";
 const APP_DATE="2026-11-29";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -1558,7 +1558,9 @@ function renderExpe(){
 // ---------- History tab ----------
 const HI = { list: [] };
 function hiLoad(){ HI.loaded = true; try { HI.list = JSON.parse(store.get('og_hist') || '[]'); } catch(e){ HI.list = []; }
-  HI.list = HI.list.map(e => { if (e.kind === 'raid' && e.text) { try { const r = hiParse(e.text); if (r) { r.id = e.id; if (e.added) r.added = e.added; return r; } } catch(x){} } return e; }); }
+  const roles = HI.list.map(e => e.role || '').join();
+  HI.list = HI.list.map(e => { if (e.kind === 'raid' && e.text) { try { const r = hiParse(e.text); if (r) { r.id = e.id; if (e.added) r.added = e.added; return r; } } catch(x){} } return e; });
+  if (HI.list.map(e => e.role || '').join() !== roles) hiSave(); } // attacks read as raids before: store them as attacks
 function hiSave(){ store.set('og_hist', JSON.stringify(HI.list)); }
 const hiNorm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function hiHash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h >>> 0); }
@@ -1633,7 +1635,7 @@ function hiDetail(msg, won, debris, role){
   const att = side(L[ia]), def = side(L[idf]);
   // your side: the export tells how many units you have, which splits the glued digits
   const mineAt = role === 'def' ? def.coords : att.coords;
-  const pl = ((CS.parsed && CS.parsed.planets) || []).find(p => p.coords === mineAt); const known = {};
+  const pl = myPlanets().find(p => p.coords === mineAt); const known = {};
   if (pl) { CB.SHIPS.forEach(k => { if (SHIPKEY[k]) known[k] = pl.b[SHIPKEY[k]] || 0; }); if (role === 'def') Object.entries(DEFKEY).forEach(([k, s]) => { known[k] = pl.b[s] || 0; }); }
   // won = the attacker won (the defender's units are all gone); otherwise the attacker's fleet is
   const dUnits = units(idf + 1, ir > 0 ? ir : undefined, role === 'def' ? known : null, won), aUnits = units(ia + 1, idf > 0 ? idf : undefined, role === 'def' ? null : known, role === 'def' && !won);
@@ -1674,10 +1676,13 @@ function hiParse(msg){
   }
   if (/combat|butin|pille/.test(n)) {
     // were you attacked? the defender's planet is one of yours
-    const myC = new Set(((CS.parsed && CS.parsed.planets) || []).map(p => p.coords));
+    const myC = new Set(myPlanets().map(p => p.coords));
     const Ls = msg.split(/\r?\n/).map(x => x.trim()), idx = Ls.findIndex(x => /defenseur\s*:/.test(hiNorm(x))), iax = Ls.findIndex(x => /attaquant\s*:/.test(hiNorm(x)));
     const dC = idx >= 0 ? (Ls[idx].match(/(\d+:\d+:\d+)/) || (Ls[idx + 1] || '').match(/(\d+:\d+:\d+)/) || [])[1] : null, aC = iax >= 0 ? (Ls[iax].match(/(\d+:\d+:\d+)/) || (Ls[iax + 1] || '').match(/(\d+:\d+:\d+)/) || [])[1] : null;
-    if ((dC && myC.has(dC) && !(aC && myC.has(aC))) || (!dC && coords && myC.has(coords))) return hiParseDef(msg, n, at, coords, resOf);
+    // or, failing your planets, the defender bears your name (learnt from your own raids)
+    const me = store.get('og_me'), dName = idx >= 0 ? (Ls[idx].match(/^(.*?)\s+de\s+.+?\s+\d+:\d+:\d+/) || [])[1] : null, aName = iax >= 0 ? (Ls[iax].match(/^(.*?)\s+de\s+.+?\s+\d+:\d+:\d+/) || [])[1] : null;
+    if (aC && myC.has(aC) && aName && aName !== me) store.set('og_me', aName.trim());
+    if ((dC && myC.has(dC) && !(aC && myC.has(aC))) || (!dC && coords && myC.has(coords)) || (me && dName && dName.trim() === me && aName && aName.trim() !== me)) return hiParseDef(msg, n, at, coords, resOf);
     const lootPart = (msg.match(/butin[\s\S]{0,200}/i) || [''])[0];
     const loot = resOf(lootPart);
     const debPart = (msg.match(/(?:champ de debris|champ de débris|debris)[\s\S]{0,160}/i) || [''])[0];
@@ -1716,6 +1721,9 @@ function hiParse(msg){
   return null;
 }
 // a combat report where you were the defender
+// your planets, even before the page has read the export (the history can load first)
+function myPlanets(){ if (CS.parsed && CS.parsed.planets && CS.parsed.planets.length) return CS.parsed.planets;
+  if (!myPlanets.c) { try { myPlanets.c = OG.parse(store.get('og_data_v4') || '').planets || []; } catch (e) { myPlanets.c = []; } } return myPlanets.c; }
 function hiParseDef(msg, n, at, coords, resOf){
   const L = msg.split(/\r?\n/).map(x => x.trim());
   const glued = s => (s.match(/\d+,\d+\s*(?:Mrd|M|k)|\d{1,3}(?:\.\d{3})+|\d+/g) || []).map(x => /[a-z]/i.test(x) ? hiNum(x) : +x.replace(/\./g, ''));
