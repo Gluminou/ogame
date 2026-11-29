@@ -1,8 +1,8 @@
 {
-  "v": "202611290054",
-  "version": "1.15.2",
+  "v": "202611290059",
+  "version": "1.16.0",
   "date": "2026-11-29",
   "notes": [
-    "Empire : mouvements de ressources calculés planète par planète ; une planète à court d'une ressource n'en envoie jamais, et chaque manque est couvert si possible en un seul voyage depuis la planète la plus proche"
+    "Historique : rapports de combat où tu as été attaqué, reconnus quand la planète attaquée est à toi ; ressources volées, tes pertes (vaisseaux et défenses non réparées), débris à recycler, flotte de l'attaquant, et un bilan « Attaques subies » (planète la plus visée)"
   ]
 }

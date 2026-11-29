@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.16.0",
+    "date": "2026-11-29",
+    "notes": [
+      "Historique : rapports de combat où tu as été attaqué, reconnus quand la planète attaquée est à toi ; ressources volées, tes pertes (vaisseaux et défenses non réparées), débris à recycler, flotte de l'attaquant, et un bilan « Attaques subies » (planète la plus visée)"
+    ]
+  },
+  {
     "version": "1.15.2",
     "date": "2026-11-29",
     "notes": [
