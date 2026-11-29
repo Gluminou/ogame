@@ -47,6 +47,10 @@ const OG = (() => {
     'planque orbitale': { name: 'Planque orbitale', race: 'Humains', role: 'hide' },
     'ia de recherche': { name: 'IA de recherche', race: 'Humains', role: 'research' },
     'batteries volcaniques': { name: 'Batteries volcaniques', race: "Rock'tal", role: 'energy' },
+    'sondage acoustique': { name: 'Sondage acoustique', race: "Rock'tal", role: 'prod', effR: { c: 0.0008 } },
+    'systeme de pompage a haute energie': { name: 'Système de pompage à haute énergie', race: "Rock'tal", role: 'prod', effR: { d: 0.0008 } },
+    'extension d espace fret vaisseaux civils': { name: "Extension d'espace fret (vaisseaux civils)", race: "Rock'tal", role: 'cargo' },
+    'centrales geothermiques': { name: 'Centrales géothermiques', race: "Rock'tal", role: 'energy' },
     'batteries volaniques': { name: 'Batteries volcaniques', race: "Rock'tal", role: 'energy' },
   };
 
@@ -168,16 +172,21 @@ const OG = (() => {
   const mineBase = { metal: n => 30 * n * 1.1 ** n, crystal: n => 20 * n * 1.1 ** n, deut: (n, t) => 10 * n * 1.1 ** n * (1.44 - 0.004 * t) };
   const mineEnergy = { metal: n => 10 * n * 1.1 ** n, crystal: n => 10 * n * 1.1 ** n, deut: n => 20 * n * 1.1 ** n };
 
+  // lifeform research: each planet levels its own techs, but the bonuses add up over all planets and apply account-wide
+  function lfBonus(planets){ const o = { m: 0, c: 0, d: 0 };
+    planets.forEach(p => Object.entries(p.lfr || {}).forEach(([k, v]) => { const L = LFR[k]; if (!L) return;
+      if (L.eff) { o.m += L.eff * v; o.c += L.eff * v; o.d += L.eff * v; } if (L.effR) Object.entries(L.effR).forEach(([r, x]) => { o[r] += x * v; }); }));
+    return o; }
   function planetCalc(p, R, S) {
     const b = p.b; const t = b.tempMax != null ? b.tempMax : POS_TEMP[p.pos] ?? 50;
     const sp = S.speed;
     const collector = S.collector ? 0.25 : 0; const geo = (S.geologist ? 0.10 : 0) + (S.allyTrader ? 0.05 : 0) + (S.extraPct || 0) / 100;
     const plasma = R.rPlasma || 0;
-    const lfProd = Object.entries(p.lfr || {}).reduce((a, [k, v]) => a + ((LFR[k] && LFR[k].eff) || 0) * v, 0);
+    const lfE = S.lfEmpire || lfBonus([p]); const lfProd = lfE.m; // research bonuses of every planet, applied to all planets
     const crawlerBonus = Math.min((b.crawlers || 0) * (S.collector ? 0.0003 : 0.0002), 0.5);
-    const bonM = 1 + (METAL_POS[p.pos] || 0) + collector + geo + plasma * 0.01 + (b.lfHES || 0) * 0.015 + (b.rtMagma || 0) * 0.02 + crawlerBonus + lfProd;
-    const bonC = 1 + (CRYS_POS[p.pos] || 0) + collector + geo + plasma * 0.0066 + (b.lfFPP || 0) * 0.015 + (b.rtRefinery || 0) * 0.02 + crawlerBonus + lfProd;
-    const bonD = 1 + collector + geo + plasma * 0.0033 + (b.lfFPP || 0) * 0.01 + (b.rtDeutSynth || 0) * 0.02 + crawlerBonus + lfProd;
+    const bonM = 1 + (METAL_POS[p.pos] || 0) + collector + geo + plasma * 0.01 + (b.lfHES || 0) * 0.015 + (b.rtMagma || 0) * 0.02 + crawlerBonus + lfE.m;
+    const bonC = 1 + (CRYS_POS[p.pos] || 0) + collector + geo + plasma * 0.0066 + (b.lfFPP || 0) * 0.015 + (b.rtRefinery || 0) * 0.02 + crawlerBonus + lfE.c;
+    const bonD = 1 + collector + geo + plasma * 0.0033 + (b.lfFPP || 0) * 0.01 + (b.rtDeutSynth || 0) * 0.02 + crawlerBonus + lfE.d;
     const eTech = R.rEnergy || 0;
     let plantBonus = 1 + (S.collector ? 0.10 : 0) + (S.engineer ? 0.10 : 0);
     const solarE = l => 20 * l * 1.1 ** l;
@@ -428,6 +437,7 @@ const OG = (() => {
     if (researchBad) out.warnings.push(researchFallback
       ? 'Les recherches de cet export sont illisibles (toutes au même niveau) : j\'utilise celles de ton dernier bon export. Réinstalle le favori Export OGame (onglet Export) puis refais l\'export.'
       : 'Les recherches de cet export sont illisibles (toutes au même niveau) : combat, vols et recherches sont faussés. Réinstalle le favori Export OGame (onglet Export) puis refais l\'export, ou corrige les lignes « Recherche » dans Mes données.');
+    S = Object.assign({}, S, { lfEmpire: lfBonus(planets) });
     const calcs = planets.map(p => planetCalc(p, R, S));
     // live stock: exported amount + production since the export, capped by storage
     const elapsedH = exportedAt ? Math.max(0, ((S.now || Date.now()) - exportedAt) / 3600000) : 0;

@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.14.1",
+    "date": "2026-11-29",
+    "notes": [
+      "Formes de vie : les bonus des recherches s'additionnent sur toutes les planètes et valent pour tout l'empire (production et classement de l'onglet Empire)",
+      "Formes de vie : Sondage acoustique (+0,08 % de cristal par niveau) pris en compte"
+    ]
+  },
+  {
     "version": "1.14.0",
     "date": "2026-11-29",
     "notes": [

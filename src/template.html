@@ -383,7 +383,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.14.0";
+const APP_RELEASE="1.14.1";
 const APP_DATE="2026-11-29";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -665,9 +665,10 @@ const LFB = {
   rtRefinery: { n: 'Raffinerie de cristaux', b: [85000, 44000, 25000], f: 1.4, req: { rtEnclave: 41, rtForge: 1, rtMonument: 1 }, eff: { c: 0.02 } },
   rtDeutSynth: { n: 'Synthétiseur de deutérium (forme de vie)', b: [120000, 50000, 20000], f: 1.4, req: { rtEnclave: 41, rtForge: 1, rtMonument: 2 }, eff: { d: 0.02 } },
 };
-const LFRS = { // lifeform research with a production effect, per level (counted on the planet, as the production model does)
+const LFRS = { // lifeform research with a production effect, per level. Each planet levels its own, but the bonuses add up over all planets and apply to the whole empire
   'extracteurs a haute performance': { n: 'Extracteurs à haute performance', b: [7000, 10000, 5000], f: 1.5, eff: { m: 0.0006, c: 0.0006, d: 0.0006 } },
   'systeme de pompage a haute energie': { n: 'Système de pompage à haute énergie', b: [15000, 10000, 5000], f: 1.5, eff: { d: 0.0008 } },
+  'sondage acoustique': { n: 'Sondage acoustique', b: [7500, 12500, 5000], f: 1.5, eff: { c: 0.0008 } },
 };
 const lfCost = (d, L) => d.b.map(v => Math.floor(v * d.f ** (L - 1) * L));
 // next level of building k, with the missing prerequisites first (null when it needs more population than the planet has)
@@ -680,7 +681,7 @@ function lfChain(b, k, pop){
   need(k, (b[k] || 0) + 1);
   return blocked ? null : steps;
 }
-function lfActions(x, S){
+function lfActions(x, S, emp){
   const b = x.p.b, c = x.c, out = [], msu = cc => cc[0] + cc[1] * S.ratioC + cc[2] * S.ratioD;
   const base = { m: c.prod.m / (c.bonM || 1), c: c.prod.c / (c.bonC || 1), d: c.prod.d / (c.bonD || 1) };
   const gainOf = eff => (eff.m || 0) * base.m + (eff.c || 0) * base.c * S.ratioC + (eff.d || 0) * base.d * S.ratioD;
@@ -692,8 +693,10 @@ function lfActions(x, S){
     out.push({ q: 'lfb', pl: x.p.name, what: `${LFB[first.key].n} ${first.L}` + (ch.length > 1 ? ` (vers ${LFB[k].n} ${ch[ch.length - 1].L})` : ''),
       cost: first.cost, chainCost: cost, pb: msu(cost) / g, rank: 2,
       why: `${LFB[k].n} : ${Object.entries(LFB[k].eff).map(([r, v]) => `+${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} % ${({ m: 'métal', c: 'cristal', d: 'deutérium' })[r]}`).join(', ')} par niveau, soit +${OG.fmt(g)}/h ; ${ch.length > 1 ? `${ch.length} étapes, ` : ''}remboursé en ${fmtDur(msu(cost) / g)}` }); });
-  Object.entries(x.p.lfr || {}).forEach(([k, L]) => { const d = LFRS[k]; if (!d) return; const cost = lfCost(d, L + 1), g = gainOf(d.eff); if (g <= 0) return;
-    out.push({ q: 'lfr', pl: x.p.name, what: `${d.n} ${L + 1}`, cost, pb: msu(cost) / g, rank: 2, why: `recherche de forme de vie : +${OG.fmt(g)}/h, remboursée en ${fmtDur(msu(cost) / g)}` }); });
+  // research: the bonus applies to the production of every planet
+  const gainAll = eff => (eff.m || 0) * emp.m + (eff.c || 0) * emp.c * S.ratioC + (eff.d || 0) * emp.d * S.ratioD;
+  Object.entries(x.p.lfr || {}).forEach(([k, L]) => { const d = LFRS[k]; if (!d) return; const cost = lfCost(d, L + 1), g = gainAll(d.eff); if (g <= 0) return;
+    out.push({ q: 'lfr', pl: x.p.name, what: `${d.n} ${L + 1}`, cost, pb: msu(cost) / g, rank: 2, why: `recherche de forme de vie : ${Object.entries(d.eff).length === 3 ? `+${(d.eff.m * 100).toLocaleString('fr-FR')} % sur les trois ressources` : Object.entries(d.eff).map(([r, v]) => `+${(v * 100).toLocaleString('fr-FR')} % ${({ m: 'métal', c: 'cristal', d: 'deutérium' })[r]}`).join(', ')} sur toutes tes planètes, soit +${OG.fmt(g)}/h ; remboursée en ${fmtDur(msu(cost) / g)}` }); });
   return out;
 }
 
@@ -706,7 +709,8 @@ const lc1 = s => s ? s[0].toLowerCase() + s.slice(1) : s;
 function globalPlan(res, S, dz){
   const f = OG.fmt, P = res.planets, msu = c => (c[0] || 0) + (c[1] || 0) * S.ratioC + (c[2] || 0) * S.ratioD;
   const byName = {}; P.forEach(x => byName[x.p.name] = x);
-  const cands = [];
+  const cands = [], emp = { m: 0, c: 0, d: 0 }; // empire base production (before bonuses), for the lifeform research
+  P.forEach(x => { emp.m += x.c.prod.m / (x.c.bonM || 1); emp.c += x.c.prod.c / (x.c.bonC || 1); emp.d += x.c.prod.d / (x.c.bonD || 1); });
   P.forEach(x => {
     (x.recs || []).forEach(r => { if (!r.cost || !(msu(r.cost) > 0) || r.type === 'lf' || r.type === 'def') return;
       const rank = r.type === 'urgent' ? 0 : r.type === 'important' ? 0.5 : r.type === 'infra' ? (r.prio <= 2 ? 1 : 2) : 2;
@@ -715,7 +719,7 @@ function globalPlan(res, S, dz){
       if (why) cands.push({ q: 'build', pl: x.p.name, what: r.title, cost: r.cost, rank, pb, why }); });
     const c = (x.cands || []).filter(c => c.payback > 0 && c.payback < 24 * 45).sort((a, b) => a.payback - b.payback)[0];
     if (c) cands.push({ q: 'build', pl: x.p.name, what: c.name, cost: c.cost, rank: 2, pb: c.payback, why: `ressources : +${f(c.gain)}/h, remboursé en ${fmtDur(c.payback)}${c.needEnergy ? ' (prévois l\'énergie)' : ''}` });
-    lfActions(x, S).filter(a => a.pb < 24 * 60).forEach(a => cands.push(a));
+    lfActions(x, S, emp).filter(a => a.pb < 24 * 60).forEach(a => cands.push(a));
     const d = dz && dz.byName && dz.byName[x.p.name];
     if (d && !d.safe && !d.noShipyard && d.add && Object.keys(d.add).length) cands.push({ pl: x.p.name, what: 'Défense : ' + defList(d.add), cost: d.cost, rank: 1, why: `défense : la planète n'est pas assez dissuasive (${f(d.lootMsu)} de butin possible)`, q: 'yard' });
   });
@@ -765,7 +769,7 @@ function empireHtml(res, S, dz){
   return mv + `<div class="panel"><h2>Constructions, de la plus urgente à la moins urgente</h2>
     <p class="note" style="margin:6px 0 8px">Une étape par file : bâtiments, formes de vie, recherche de forme de vie et chantier spatial de chaque planète, plus le laboratoire. Urgences d'abord, puis défense, puis ce qui se rembourse le plus vite. Ton stock total est un seul pot : « maintenant » si le pot couvre l'étape (avec les transports ci-dessus), sinon le temps pour réunir les ressources.</p>
     ${rows || '<p class="note">Rien à construire.</p>'}
-    <p class="note" style="margin:10px 0 0;font-size:12px">Formes de vie : bâtiments de production (Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie, Synthétiseur) avec leurs prérequis, et recherches de production (Extracteurs à haute performance, Pompage à haute énergie). Les étapes qui demandent plus de population ne sont pas proposées.</p></div>`;
+    <p class="note" style="margin:10px 0 0;font-size:12px">Formes de vie : bâtiments de production (Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie, Synthétiseur) avec leurs prérequis, et recherches de production (Extracteurs à haute performance, Sondage acoustique, Pompage à haute énergie), dont le bonus vaut pour toutes tes planètes. Les étapes qui demandent plus de population ne sont pas proposées.</p></div>`;
 }
 function defenseFor(text, S){
   let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
