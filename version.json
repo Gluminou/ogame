@@ -1,8 +1,9 @@
 {
-  "v": "202611290018",
-  "version": "1.13.0",
+  "v": "202611290030",
+  "version": "1.14.0",
   "date": "2026-11-29",
   "notes": [
-    "Planètes : plan global de l'empire, toutes les planètes forment un seul pot de ressources ; urgences, défense, mines et énergie, recherche et flotte classées ensemble, avec les transports à faire et les planètes qui n'ont rien de rentable à construire"
+    "Nouvel onglet Empire (l'onglet Plan disparaît) : toutes les constructions de l'empire de la plus urgente à la moins urgente, une étape par file (bâtiments, formes de vie, recherche de forme de vie, chantier spatial, laboratoire), et les mouvements de ressources entre planètes",
+    "Formes de vie dans le classement : bâtiments de production avec leurs prérequis (Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie de cristaux, Synthétiseur de deutérium) et recherches de production, avec coût et temps de remboursement"
   ]
 }

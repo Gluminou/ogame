@@ -114,7 +114,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
   <h1>OGame <span>·</span> Conseiller de construction</h1>
   <p class="sub">Colle ton export de planètes : l'outil calcule production, énergie, stockage et rentabilité, et te dit quoi construire ensuite sur chaque planète.</p>
 
-  <nav class="tabs" style="flex-wrap:wrap"><a href="#export" id="tab-export">Export</a><a href="#vue" id="tab-vue">Vue générale</a><a href="#planetes" id="tab-planetes">Planètes</a><a href="#plan" id="tab-plan">Plan</a><a href="#recherche" id="tab-recherche">Recherche</a><a href="#combat" id="tab-combat">Combat</a><a href="#cibles" id="tab-cibles">Cibles</a><a href="#flotte" id="tab-flotte">Flotte</a><a href="#expe" id="tab-expe">Expéditions</a><a href="#histo" id="tab-histo">Historique</a></nav>
+  <nav class="tabs" style="flex-wrap:wrap"><a href="#export" id="tab-export">Export</a><a href="#vue" id="tab-vue">Vue générale</a><a href="#planetes" id="tab-planetes">Planètes</a><a href="#empire" id="tab-empire">Empire</a><a href="#plan" id="tab-plan" hidden>Plan</a><a href="#recherche" id="tab-recherche">Recherche</a><a href="#combat" id="tab-combat">Combat</a><a href="#cibles" id="tab-cibles">Cibles</a><a href="#flotte" id="tab-flotte">Flotte</a><a href="#expe" id="tab-expe">Expéditions</a><a href="#histo" id="tab-histo">Historique</a></nav>
   <section id="view-planetes">
   <div class="note" style="display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 14px"><span id="dataStamp2">Aucune donnée pour l'instant.</span><a href="#export" style="color:var(--acc);font-weight:600">Mettre à jour</a></div>
   <div class="panel">
@@ -132,6 +132,10 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
   <p class="note" style="margin-top:24px" id="plannerNote">Calculs basés sur les formules standard d'OGame (mines, centrales, hangars, plasma, bonus de position et de classe). Parmi les recherches de formes de vie, seuls les Extracteurs à haute performance sont comptés dans la production (et, pour les bâtiments, Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie de cristaux et Synthétiseur de deutérium Rock'tal) ; les objets, officiers non cochés et événements ne le sont pas. « Amorti en » = temps pour que le gain de production rembourse le coût, au taux d'échange choisi. Les temps de remplissage partent de hangars vides.</p>
   </section>
 
+  <section id="view-empire" class="hidden">
+    <div class="note" style="margin:0 0 14px"><span id="empStamp"></span></div>
+    <div id="empOut"><div class="panel note">Colle d'abord ton export (onglet Export).</div></div>
+  </section>
   <section id="view-plan" class="hidden">
     <div class="panel" style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between">
       <div><h2>Plan de construction</h2><p class="note" style="margin:4px 0 0">Simulation planète par planète : l'application attend d'avoir les ressources, lance la meilleure construction, tient compte de sa durée, puis recalcule la production.</p></div>
@@ -379,7 +383,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.13.0";
+const APP_RELEASE="1.14.0";
 const APP_DATE="2026-11-29";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -495,7 +499,7 @@ function run(){
   showStamp(res.exportedAt);
   res.defense = dz ? dz.byName : null;
   $('planets').innerHTML = res.planets.map(x => planetCard(x, S, res.defense)).join('');
-  $('gplan').innerHTML = globalPlanHtml(res, S, dz);
+  $('gplan').innerHTML = ''; $('empOut').innerHTML = empireHtml(res, S, dz); $('empStamp').innerHTML = $('dataStamp2').innerHTML;
   renderVue(res);
   renderPlan(res);
   if (location.hash === '#cibles') renderTargets();
@@ -645,70 +649,123 @@ const BG = makeBG();
 const BGPOOL = (() => { let pool = null; return () => pool || (pool = [BG, ...Array.from({ length: Math.max(0, Math.min(3, (navigator.hardwareConcurrency || 2) - 2)) }, makeBG)]); })();
 async function bgMany(jobs, onDone){ const pool = BGPOOL(); let next = 0;
   await Promise.all(pool.map(async bg => { while (next < jobs.length) { const j = jobs[next++]; let r = null; try { r = await bg(j.fn, j.args, j.ctx); } catch (e) {} onDone(j, r); } })); }
-// ---------- Global plan: one ranking for the whole empire ----------
-// Every useful action competes: urgent fixes, defence steps, mines and energy, research, fleet steps.
-// Ranked by urgency, then by how fast each pays for itself. The stock of all planets is one pot: an action is launched now
-// if the pot covers it, the missing part comes from the nearest planets that have it. A planet with nothing worth building
-// sends its stock to the planets that use it best.
+// ---------- Lifeforms: costs (base x factor^(level-1) x level) and production effects ----------
+// Costs and requirements as in the game data (alaingilbert/ogame), effects from the community lifeform sheets.
+const LFB = {
+  lfRes: { n: 'Secteur résidentiel', b: [7, 2, 0], f: 1.2, pop: true }, lfFarm: { n: 'Ferme biosphérique', b: [5, 2, 0], f: 1.23, pop: true },
+  lfRC: { n: 'Centre de recherche', b: [20000, 25000, 10000], f: 1.3, req: { lfRes: 21, lfFarm: 22 } },
+  lfAcad: { n: 'Académie des sciences', b: [5000, 3200, 1500], f: 1.7, req: { lfRes: 41 }, needPop: 20e6 },
+  lfHES: { n: 'Fusion à haute énergie', b: [9000, 6000, 3000], f: 1.5, req: { lfRes: 21, lfFarm: 22, lfRC: 5 }, eff: { m: 0.015 } },
+  lfFPP: { n: 'Extraction par fusion', b: [50000, 25000, 15000], f: 1.5, req: { lfRes: 41, lfAcad: 1 }, eff: { c: 0.015, d: 0.01 } },
+  rtEnclave: { n: 'Enclave stoïque', b: [9, 3, 0], f: 1.2, pop: true }, rtFarm: { n: 'Culture du cristal', b: [7, 2, 0], f: 1.2, pop: true },
+  rtRTech: { n: 'Centre technologique runique', b: [40000, 10000, 15000], f: 1.3, req: { rtEnclave: 21, rtFarm: 22 } },
+  rtMagma: { n: 'Fusion magmatique', b: [10000, 8000, 1000], f: 1.4, req: { rtEnclave: 21, rtFarm: 22, rtRTech: 5 }, eff: { m: 0.02 } },
+  rtForge: { n: 'Forge runique', b: [5000, 3800, 1000], f: 1.7, req: { rtEnclave: 41 }, needPop: 16e6 },
+  rtMonument: { n: 'Monument rocheux', b: [50000, 35000, 15000], f: 1.5, req: { rtEnclave: 41, rtForge: 1 } },
+  rtRefinery: { n: 'Raffinerie de cristaux', b: [85000, 44000, 25000], f: 1.4, req: { rtEnclave: 41, rtForge: 1, rtMonument: 1 }, eff: { c: 0.02 } },
+  rtDeutSynth: { n: 'Synthétiseur de deutérium (forme de vie)', b: [120000, 50000, 20000], f: 1.4, req: { rtEnclave: 41, rtForge: 1, rtMonument: 2 }, eff: { d: 0.02 } },
+};
+const LFRS = { // lifeform research with a production effect, per level (counted on the planet, as the production model does)
+  'extracteurs a haute performance': { n: 'Extracteurs à haute performance', b: [7000, 10000, 5000], f: 1.5, eff: { m: 0.0006, c: 0.0006, d: 0.0006 } },
+  'systeme de pompage a haute energie': { n: 'Système de pompage à haute énergie', b: [15000, 10000, 5000], f: 1.5, eff: { d: 0.0008 } },
+};
+const lfCost = (d, L) => d.b.map(v => Math.floor(v * d.f ** (L - 1) * L));
+// next level of building k, with the missing prerequisites first (null when it needs more population than the planet has)
+function lfChain(b, k, pop){
+  const steps = [], seen = {}; let blocked = null;
+  const need = (key, lvl) => { const d = LFB[key]; if (!d) return; const have = Math.max(b[key] || 0, seen[key] || 0); if (have >= lvl) return;
+    if (d.pop) { blocked = 'population'; return; } if (d.needPop && (pop || 0) < d.needPop) { blocked = 'population'; return; }
+    Object.entries(d.req || {}).forEach(([q, l]) => need(q, l));
+    for (let L = have + 1; L <= lvl; L++) steps.push({ key, L, cost: lfCost(d, L) }); seen[key] = lvl; };
+  need(k, (b[k] || 0) + 1);
+  return blocked ? null : steps;
+}
+function lfActions(x, S){
+  const b = x.p.b, c = x.c, out = [], msu = cc => cc[0] + cc[1] * S.ratioC + cc[2] * S.ratioD;
+  const base = { m: c.prod.m / (c.bonM || 1), c: c.prod.c / (c.bonC || 1), d: c.prod.d / (c.bonD || 1) };
+  const gainOf = eff => (eff.m || 0) * base.m + (eff.c || 0) * base.c * S.ratioC + (eff.d || 0) * base.d * S.ratioD;
+  const isH = (b.lfRes || 0) > 0, isR = (b.rtEnclave || 0) > 0 || (b.rtFarm || 0) > 0;
+  const keys = isH ? ['lfHES', 'lfFPP'] : isR ? ['rtMagma', 'rtRefinery', 'rtDeutSynth'] : [];
+  keys.forEach(k => { const ch = lfChain(b, k, x.p.stock && x.p.stock.pop); if (!ch || !ch.length) return;
+    const cost = ch.reduce((a, s) => [a[0] + s.cost[0], a[1] + s.cost[1], a[2] + s.cost[2]], [0, 0, 0]), g = gainOf(LFB[k].eff);
+    if (g <= 0) return; const first = ch[0];
+    out.push({ q: 'lfb', pl: x.p.name, what: `${LFB[first.key].n} ${first.L}` + (ch.length > 1 ? ` (vers ${LFB[k].n} ${ch[ch.length - 1].L})` : ''),
+      cost: first.cost, chainCost: cost, pb: msu(cost) / g, rank: 2,
+      why: `${LFB[k].n} : ${Object.entries(LFB[k].eff).map(([r, v]) => `+${(v * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} % ${({ m: 'métal', c: 'cristal', d: 'deutérium' })[r]}`).join(', ')} par niveau, soit +${OG.fmt(g)}/h ; ${ch.length > 1 ? `${ch.length} étapes, ` : ''}remboursé en ${fmtDur(msu(cost) / g)}` }); });
+  Object.entries(x.p.lfr || {}).forEach(([k, L]) => { const d = LFRS[k]; if (!d) return; const cost = lfCost(d, L + 1), g = gainOf(d.eff); if (g <= 0) return;
+    out.push({ q: 'lfr', pl: x.p.name, what: `${d.n} ${L + 1}`, cost, pb: msu(cost) / g, rank: 2, why: `recherche de forme de vie : +${OG.fmt(g)}/h, remboursée en ${fmtDur(msu(cost) / g)}` }); });
+  return out;
+}
+
+// ---------- Empire tab: one ranking for the whole empire ----------
+// Each planet has its queues (buildings, lifeform buildings, lifeform research, shipyard) and the empire one lab.
+// For each queue, its most useful next step; all steps ranked: urgent fixes, defence, then what pays back fastest.
+// The stock of all planets is one pot: a step starts now if the pot covers it, the missing part comes from the
+// nearest planets that have it. A planet with nothing worth building gives its stock to the others.
 const lc1 = s => s ? s[0].toLowerCase() + s.slice(1) : s;
 function globalPlan(res, S, dz){
   const f = OG.fmt, P = res.planets, msu = c => (c[0] || 0) + (c[1] || 0) * S.ratioC + (c[2] || 0) * S.ratioD;
-  const acts = [], byName = {}; P.forEach(x => byName[x.p.name] = x);
+  const byName = {}; P.forEach(x => byName[x.p.name] = x);
+  const cands = [];
   P.forEach(x => {
-    // one building queue per planet: its most urgent fix, otherwise its best investment
-    const urg = (x.recs || []).find(r => r.type === 'urgent' && r.cost && msu(r.cost) > 0);
-    if (urg) acts.push({ pl: x.p.name, what: urg.title, cost: urg.cost, rank: 0, why: 'urgent : ' + lc1(urg.why.split('. ')[0]), q: 'build' });
-    else { const c = (x.cands || []).filter(c => c.payback > 0 && c.payback < 24 * 45).sort((a, b) => a.payback - b.payback)[0];
-      if (c) acts.push({ pl: x.p.name, what: c.name, cost: c.cost, rank: 2, pb: c.payback, why: `+${f(c.gain)}/h, remboursé en ${fmtDur(c.payback)}${c.needEnergy ? ' (prévois l\'énergie)' : ''}`, q: 'build' }); }
-    // the shipyard works alongside: a defence step if the planet is not dissuasive
+    (x.recs || []).forEach(r => { if (!r.cost || !(msu(r.cost) > 0) || r.type === 'lf' || r.type === 'def') return;
+      const rank = r.type === 'urgent' ? 0 : r.type === 'important' ? 0.5 : r.type === 'infra' ? (r.prio <= 2 ? 1 : 2) : 2;
+      const pb = r.type === 'infra' ? 24 * 7 : null;
+      const why = r.type === 'urgent' ? 'urgent : ' + lc1(r.why.split('. ')[0]) : r.type === 'important' ? lc1(r.why.split('. ')[0]) : r.type === 'infra' ? 'installation : ' + lc1(r.why.split('. ')[0]) : null;
+      if (why) cands.push({ q: 'build', pl: x.p.name, what: r.title, cost: r.cost, rank, pb, why }); });
+    const c = (x.cands || []).filter(c => c.payback > 0 && c.payback < 24 * 45).sort((a, b) => a.payback - b.payback)[0];
+    if (c) cands.push({ q: 'build', pl: x.p.name, what: c.name, cost: c.cost, rank: 2, pb: c.payback, why: `ressources : +${f(c.gain)}/h, remboursé en ${fmtDur(c.payback)}${c.needEnergy ? ' (prévois l\'énergie)' : ''}` });
+    lfActions(x, S).filter(a => a.pb < 24 * 60).forEach(a => cands.push(a));
     const d = dz && dz.byName && dz.byName[x.p.name];
-    if (d && !d.safe && !d.noShipyard && d.add && Object.keys(d.add).length) acts.push({ pl: x.p.name, what: 'Défense : ' + defList(d.add), cost: d.cost, rank: 1, why: `protège ${f(d.lootMsu)} de butin possible`, q: 'yard' });
+    if (d && !d.safe && !d.noShipyard && d.add && Object.keys(d.add).length) cands.push({ pl: x.p.name, what: 'Défense : ' + defList(d.add), cost: d.cost, rank: 1, why: `défense : la planète n'est pas assez dissuasive (${f(d.lootMsu)} de butin possible)`, q: 'yard' });
   });
   const host = res.researchHost && res.researchHost.name;
-  if (host) { const r = (res.research || []).filter(r => r.cost)[0];
-    if (r) acts.push({ pl: host, what: r.title, cost: r.cost, rank: r.payback ? 2 : 3, pb: r.payback || 24 * 20, why: r.payback ? `recherche, remboursée en ${fmtDur(r.payback)}` : 'recherche : ' + lc1((r.why || '').split('. ')[0]), q: 'lab' }); }
-  // fleet: first step of the Fleet tab, if it was computed
-  try { const st = FL.lastSteps && FL.lastSteps[0]; if (st && Object.keys(st.add).length) acts.push({ pl: FL.lastFrom, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `débloque ${st.name}, remboursé dès le raid` : `débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
-  acts.sort((a, b) => a.rank - b.rank || (a.pb || 0) - (b.pb || 0));
-  // allocation of the pot
+  if (host) { const list = (res.research || []).filter(r => r.cost).slice(0, 6); const r = list.filter(r => r.payback).sort((a, b) => a.payback - b.payback)[0] || list[0];
+    if (r) cands.push({ pl: host, what: r.title, cost: r.cost, rank: 2, pb: r.payback || 24 * 20, why: r.payback ? `recherche : remboursée en ${fmtDur(r.payback)}` : 'recherche : ' + lc1((r.why || '').split('. ')[0]), q: 'lab' }); }
+  try { const st = FL.lastSteps && FL.lastSteps[0]; if (st && Object.keys(st.add).length) cands.push({ pl: FL.lastFrom, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `flotte : débloque ${st.name}, remboursé dès le raid` : `flotte : débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
+  // one step per queue: the most urgent, then the fastest payback
+  const better = (a, b) => a.rank - b.rank || (a.pb || 0) - (b.pb || 0);
+  const best = {}; cands.forEach(a => { const k = a.pl + '|' + (a.q === 'yard2' ? 'yard' : a.q); if (!best[k] || better(a, best[k]) < 0) best[k] = a; });
+  const acts = Object.values(best).sort(better);
   const stock = {}; P.forEach(x => { const s = x.c.stockNow || {}; stock[x.p.name] = [s.m || 0, s.c || 0, s.d || 0]; });
   const prod = [0, 1, 2].map(i => P.reduce((a, x) => a + [x.c.prod.m, x.c.prod.c, x.c.prod.d][i], 0));
   const pot = [0, 1, 2].map(i => P.reduce((a, x) => a + stock[x.p.name][i], 0));
-  const transfers = {}, now = [], later = []; let tLater = 0;
-  const near = pl => P.filter(x => x.p.name !== pl).map(x => ({ n: x.p.name, h: OG.flight(x.p, byName[pl].p, 7500 * (1 + 0.1 * (res.R.rComb || 0) + (S.collector ? 1 : 0)), (res.server && res.server.speedPeace) || 1).h })).sort((a, b) => a.h - b.h);
+  const sp = 7500 * (1 + 0.1 * (res.R.rComb || 0) + (S.collector ? 1 : 0)), fs = (res.server && res.server.speedPeace) || 1;
+  const near = pl => P.filter(x => x.p.name !== pl).map(x => ({ n: x.p.name, h: OG.flight(x.p, byName[pl].p, sp, fs).h })).sort((a, b) => a.h - b.h);
+  const transfers = {};
   for (const a of acts) {
-    const ok = [0, 1, 2].every(i => pot[i] >= (a.cost[i] || 0));
-    if (ok) {
+    if ([0, 1, 2].every(i => pot[i] >= (a.cost[i] || 0))) {
       const own = stock[a.pl], moves = [];
       [0, 1, 2].forEach(i => { let need = Math.max(0, (a.cost[i] || 0) - own[i]); own[i] = Math.max(0, own[i] - (a.cost[i] || 0));
         for (const s of near(a.pl)) { if (need <= 0) break; const take = Math.min(need, stock[s.n][i]); if (take <= 0) continue;
-          stock[s.n][i] -= take; need -= take; moves.push({ from: s.n, i, n: take, h: s.h });
-          const k = s.n + '→' + a.pl; (transfers[k] = transfers[k] || { from: s.n, to: a.pl, r: [0, 0, 0], h: s.h })[i] = undefined; transfers[k].r[i] += take; } });
-      [0, 1, 2].forEach(i => pot[i] -= (a.cost[i] || 0)); a.moves = moves; now.push(a);
+          stock[s.n][i] -= take; need -= take; moves.push({ from: s.n, i, n: take });
+          const k = s.n + '→' + a.pl; (transfers[k] = transfers[k] || { from: s.n, to: a.pl, r: [0, 0, 0], h: s.h }).r[i] += take; } });
+      [0, 1, 2].forEach(i => pot[i] -= (a.cost[i] || 0)); a.moves = moves; a.now = true;
     } else {
-      const wait = Math.max(...[0, 1, 2].map(i => (a.cost[i] || 0) > pot[i] ? ((a.cost[i] || 0) - pot[i]) / Math.max(prod[i], 1) : 0));
-      tLater = Math.max(tLater, wait); a.eta = wait; later.push(a); [0, 1, 2].forEach(i => pot[i] = Math.max(0, pot[i] - (a.cost[i] || 0)));
+      a.eta = Math.max(...[0, 1, 2].map(i => (a.cost[i] || 0) > pot[i] ? ((a.cost[i] || 0) - pot[i]) / Math.max(prod[i], 1) : 0));
+      [0, 1, 2].forEach(i => pot[i] = Math.max(0, pot[i] - (a.cost[i] || 0)));
     }
   }
-  const busy = new Set(now.map(a => a.pl)), idle = P.filter(x => !busy.has(x.p.name) && msu(stock[x.p.name]) > 2e5).map(x => x.p.name);
-  return { now, later: later.slice(0, 8), transfers: Object.values(transfers), idle, stock };
+  const busy = new Set(acts.filter(a => a.now).map(a => a.pl)), idle = P.filter(x => !busy.has(x.p.name) && msu(stock[x.p.name]) > 2e5).map(x => x.p.name);
+  return { acts, transfers: Object.values(transfers).filter(t => t.r.some(n => n > 0)), idle, stock };
 }
-function globalPlanHtml(res, S, dz){
-  let g; try { g = globalPlan(res, S, dz); } catch (e) { return ''; }
-  if (!g.now.length && !g.later.length) return '';
+function empireHtml(res, S, dz){
+  let g; try { g = globalPlan(res, S, dz); } catch (e) { return `<div class="panel note">Plan indisponible : ${esc(e.message)}</div>`; }
   const f = OG.fmt, cst = c => [[c[0], 'M'], [c[1], 'C'], [c[2], 'D']].filter(x => x[0] > 0).map(x => f(x[0]) + ' ' + x[1]).join(' · ');
-  const tag = q => ({ build: 'bâtiment', yard: 'chantier', yard2: 'chantier', lab: 'recherche' })[q];
-  const line = (a, i, eta) => `<li style="margin-bottom:7px"><b>${esc(a.pl)}</b> <span class="note" style="font-size:11px">(${tag(a.q)})</span> : ${esc(a.what)} <span class="note">· ${cst(a.cost)}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)}${a.moves && a.moves.length ? ` · avec ${a.moves.map(m => `${f(m.n)} ${'MCD'[m.i]} de ${esc(m.from)}`).join(', ')}` : a.moves ? ' · financé sur place' : ''}${eta != null ? ` · ressources réunies dans ${fmtDur(eta)}` : ''}</span></li>`;
+  const Q = { build: 'Bâtiment', lfb: 'Forme de vie', lfr: 'Recherche FdV', yard: 'Chantier', yard2: 'Chantier', lab: 'Recherche' };
   const capLC = 25000 * (1 + 0.05 * (res.R.rHyper || 0) + (S.collector ? 0.25 : 0));
-  const tr = g.transfers.filter(t => t.r.some(n => n > 0)).map(t => { const tot = t.r[0] + t.r[1] + t.r[2];
-    return `<li>${esc(t.from)} → <b>${esc(t.to)}</b> : ${cst(t.r)} · ${Math.ceil(tot / capLC)} GT, ${fmtDur(t.h)} de vol</li>`; }).join('');
-  return `<div class="panel" style="margin-top:14px"><h2>Plan global de l'empire</h2>
-    <p class="note" style="margin:6px 0 10px">Toutes tes planètes forment un seul pot de ressources. Les actions sont classées : urgences, puis défense quand une planète n'est pas dissuasive, puis ce qui se rembourse le plus vite (mines, énergie, recherche, flotte). Une planète peut n'avoir rien à construire : son stock sert alors ailleurs.</p>
-    ${g.now.length ? `<h3 style="margin:8px 0 6px;font-size:14px">À lancer maintenant</h3><ol style="margin:0;padding-left:20px">${g.now.map((a, i) => line(a, i)).join('')}</ol>` : ''}
-    ${tr ? `<h3 style="margin:12px 0 6px;font-size:14px">Transports à faire d'abord</h3><ul style="margin:0;padding-left:20px;line-height:1.6">${tr}</ul>` : ''}
-    ${g.later.length ? `<h3 style="margin:12px 0 6px;font-size:14px">Ensuite</h3><ol style="margin:0;padding-left:20px">${g.later.map((a, i) => line(a, i, a.eta)).join('')}</ol>` : ''}
-    ${g.idle.length ? `<p class="note" style="margin:10px 0 0">Rien de rentable à construire maintenant sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes « Ensuite » ou envoie-le vers les planètes ci-dessus.</p>` : ''}
-    <p class="note" style="margin:10px 0 0;font-size:12px">Bâtiments et recherches de forme de vie : pas encore pris en compte dans ce classement.</p></div>`;
+  const mv = g.transfers.length ? `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 8px">À envoyer d'abord, pour lancer les constructions marquées « maintenant ».</p>
+    <ul style="margin:0;padding-left:20px;line-height:1.7">${g.transfers.map(t => `<li>${esc(t.from)} → <b>${esc(t.to)}</b> : ${cst(t.r)} · ${Math.ceil((t.r[0] + t.r[1] + t.r[2]) / capLC)} GT, ${fmtDur(t.h)} de vol</li>`).join('')}</ul>
+    ${g.idle.length ? `<p class="note" style="margin:8px 0 0">Rien de rentable à lancer maintenant sur ${g.idle.map(esc).join(', ')} : leur stock servira aux étapes suivantes.</p>` : ''}</div>`
+    : `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 0">Aucun pour l'instant : chaque planète finance ses constructions.${g.idle.length ? ` Rien de rentable à lancer sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes suivantes.` : ''}</p></div>`;
+  const rows = g.acts.map((a, i) => `<div style="display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;padding:9px 0;border-top:1px solid var(--line)">
+      <div class="note" style="font-weight:700">${i + 1}</div>
+      <div><b>${esc(a.what)}</b> <span class="note" style="font-size:12px">· ${esc(a.pl)} · ${Q[a.q]}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · avec ${a.moves.map(m => `${f(m.n)} ${'MCD'[m.i]} de ${esc(m.from)}`).join(', ')}` : ''}</span></div>
+      <div style="text-align:right;white-space:nowrap;font-size:12.5px">${a.now ? '<b class="ok">maintenant</b>' : `<span class="warnc">dans ${fmtDur(a.eta)}</span>`}</div></div>`).join('');
+  return mv + `<div class="panel"><h2>Constructions, de la plus urgente à la moins urgente</h2>
+    <p class="note" style="margin:6px 0 8px">Une étape par file : bâtiments, formes de vie, recherche de forme de vie et chantier spatial de chaque planète, plus le laboratoire. Urgences d'abord, puis défense, puis ce qui se rembourse le plus vite. Ton stock total est un seul pot : « maintenant » si le pot couvre l'étape (avec les transports ci-dessus), sinon le temps pour réunir les ressources.</p>
+    ${rows || '<p class="note">Rien à construire.</p>'}
+    <p class="note" style="margin:10px 0 0;font-size:12px">Formes de vie : bâtiments de production (Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie, Synthétiseur) avec leurs prérequis, et recherches de production (Extracteurs à haute performance, Pompage à haute énergie). Les étapes qui demandent plus de population ne sont pas proposées.</p></div>`;
 }
 function defenseFor(text, S){
   let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
@@ -1682,8 +1739,9 @@ function renderHisto(){
 }
 
 function route(){
-  const v = { '#planetes': 'planetes', '#combat': 'combat', '#export': 'export', '#vue': 'vue', '#plan': 'plan', '#recherche': 'recherche', '#cibles': 'cibles', '#flotte': 'flotte', '#expe': 'expe', '#histo': 'histo' }[location.hash] || 'export';
-  ['planetes','plan','recherche','vue','combat','cibles','flotte','expe','histo','export'].forEach(n => { $('view-' + n).classList.toggle('hidden', v !== n); $('tab-' + n).classList.toggle('on', v === n); });
+  const v = { '#planetes': 'planetes', '#combat': 'combat', '#export': 'export', '#vue': 'vue', '#plan': 'empire', '#empire': 'empire', '#recherche': 'recherche', '#cibles': 'cibles', '#flotte': 'flotte', '#expe': 'expe', '#histo': 'histo' }[location.hash] || 'export';
+  ['planetes','empire','recherche','vue','combat','cibles','flotte','expe','histo','export'].forEach(n => { $('view-' + n).classList.toggle('hidden', v !== n); $('tab-' + n).classList.toggle('on', v === n); });
+  $('view-plan').classList.add('hidden');
 }
 
 const BOOKMARKLET = /*BOOKMARKLET*/;

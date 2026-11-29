@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.14.0",
+    "date": "2026-11-29",
+    "notes": [
+      "Nouvel onglet Empire (l'onglet Plan disparaît) : toutes les constructions de l'empire de la plus urgente à la moins urgente, une étape par file (bâtiments, formes de vie, recherche de forme de vie, chantier spatial, laboratoire), et les mouvements de ressources entre planètes",
+      "Formes de vie dans le classement : bâtiments de production avec leurs prérequis (Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie de cristaux, Synthétiseur de deutérium) et recherches de production, avec coût et temps de remboursement"
+    ]
+  },
+  {
     "version": "1.13.0",
     "date": "2026-11-29",
     "notes": [
