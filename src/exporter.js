@@ -127,6 +127,16 @@
     if (odd(rs)) { const rs2 = await read('research', (byLab[1] || byLab[0]).id); if (!odd(rs2)) rs = rs2; else diag.push('recherches illisibles (toutes au niveau ' + Object.values(rs)[0].v + ')'); }
     parts.push('Recherche:\n' + others(rs, []) + '\n');
 
+    // ---------- lifeform levels (they raise the bonuses of the lifeform research of the planets of that race) ----------
+    try {
+      const r = await fetch(base + 'lfsettings', { credentials: 'include' }); const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      const txt = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ');
+      const RACES = [['Humains', /humain/i], ["Rock'tal", /rock.?tal/i], ['Mécas', /m[ée]ca/i], ['Kaelesh', /kaelesh/i]];
+      const lv = [];
+      for (const [nm, re] of RACES) { const m = txt.match(new RegExp(re.source + '[^]{0,400}?niveau\\s*:?\\s*(\\d+)', 'i')); if (m) lv.push(nm + ' ' + m[1]); }
+      if (lv.length) parts.push('Niveaux formes de vie: ' + lv.join(', ') + '\n'); else diag.push('niveaux de formes de vie non lus');
+    } catch (e) { diag.push('formes de vie : ' + e.message); }
+
     // ---------- server settings ----------
     try {
       const x = new DOMParser().parseFromString(await (await fetch(location.origin + '/api/serverData.xml')).text(), 'text/xml');

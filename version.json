@@ -1,9 +1,9 @@
 {
-  "v": "202611290033",
-  "version": "1.14.1",
+  "v": "202611290041",
+  "version": "1.15.0",
   "date": "2026-11-29",
   "notes": [
-    "Formes de vie : les bonus des recherches s'additionnent sur toutes les planètes et valent pour tout l'empire (production et classement de l'onglet Empire)",
-    "Formes de vie : Sondage acoustique (+0,08 % de cristal par niveau) pris en compte"
+    "Empire : l'étape de flotte est calculée en arrière-plan à chaque nouvel export, plus besoin d'ouvrir l'onglet Flotte",
+    "Formes de vie : niveau de chaque race lu par le favori (à réinstaller), +0,1 % de bonus par niveau sur les recherches de forme de vie de ses planètes ; réglable à la main dans l'onglet Export"
   ]
 }

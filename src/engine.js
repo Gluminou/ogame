@@ -57,7 +57,7 @@ const OG = (() => {
   let goodResearch = null; // set by the page: the research of the last export that was read correctly
   const setResearchFallback = r => { goodResearch = r && Object.keys(r).length ? Object.assign({}, r) : null; };
   function parse(text) {
-    const planets = []; const research = {}; const server = {}; let cur = null; let sec = ''; let exportedAt = null; let officers = null;
+    const planets = []; const research = {}; const server = {}; const lfLevels = {}; let cur = null; let sec = ''; let exportedAt = null; let officers = null;
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.trim(); if (!line) continue;
       const m = line.match(/^([^:]+?)\s*:\s*(.*)$/);
@@ -68,6 +68,7 @@ const OG = (() => {
       const label = norm(m[1]); const val = m[2].trim();
       if (label === 'date export') { exportedAt = +val || Date.parse(val) || null; continue; }
       if (label === 'officiers actifs') { officers = val.toLowerCase().split(/[,\s]+/).filter(Boolean); continue; }
+      if (label === 'niveaux formes de vie') { val.split(',').forEach(s => { const m = s.trim().match(/^(.+?)\s+(\d+)$/); if (m) lfLevels[/rock/i.test(m[1]) ? 'rocktal' : /humain/i.test(m[1]) ? 'humans' : /m[ée]ca/i.test(m[1]) ? 'mechas' : 'kaelesh'] = +m[2]; }); continue; }
       if (label === 'planete') { cur = { name: val, coords: null, pos: 8, b: {}, lfr: {} }; planets.push(cur); sec = ''; continue; }
       if (label === 'coordonnees') { if (cur) { cur.coords = val; const p = val.split(':').map(Number); cur.pos = p[2] || 8; cur.gal = p[0]; cur.sys = p[1]; } continue; }
       if (label === 'recherche' && !val) { sec = 'research'; continue; }
@@ -101,7 +102,7 @@ const OG = (() => {
     if (rv.length >= 8) { const cnt = {}; rv.forEach(v => { cnt[v] = (cnt[v] || 0) + 1; }); const [mv, mc] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
       if (+mv >= 25 && mc >= rv.length - 1) researchBad = true; }
     if (researchBad && goodResearch) { for (const k of Object.keys(research)) delete research[k]; Object.assign(research, goodResearch); researchFallback = true; }
-    return { planets, research, server, exportedAt, officers, researchBad, researchFallback };
+    return { planets, research, server, exportedAt, officers, researchBad, researchFallback, lfLevels };
   }
 
   const POS_TEMP = { 1: 240, 2: 190, 3: 140, 4: 90, 5: 80, 6: 70, 7: 60, 8: 50, 9: 40, 10: 30, 11: 20, 12: 10, 13: -30, 14: -70, 15: -110 };
@@ -173,9 +174,12 @@ const OG = (() => {
   const mineEnergy = { metal: n => 10 * n * 1.1 ** n, crystal: n => 10 * n * 1.1 ** n, deut: n => 20 * n * 1.1 ** n };
 
   // lifeform research: each planet levels its own techs, but the bonuses add up over all planets and apply account-wide
-  function lfBonus(planets){ const o = { m: 0, c: 0, d: 0 };
-    planets.forEach(p => Object.entries(p.lfr || {}).forEach(([k, v]) => { const L = LFR[k]; if (!L) return;
-      if (L.eff) { o.m += L.eff * v; o.c += L.eff * v; o.d += L.eff * v; } if (L.effR) Object.entries(L.effR).forEach(([r, x]) => { o[r] += x * v; }); }));
+  // the level of the planet's race raises the bonuses of its techs by 0.1 % per level (level 50: +5 %)
+  const raceOf = b => (b.lfRes || b.lfFarm) ? 'humans' : (b.rtEnclave || b.rtFarm) ? 'rocktal' : null;
+  function lfBonus(planets, levels){ const o = { m: 0, c: 0, d: 0 };
+    planets.forEach(p => { const k0 = raceOf(p.b || {}), mul = 1 + 0.001 * ((levels || {})[k0] || 0);
+      Object.entries(p.lfr || {}).forEach(([k, v]) => { const L = LFR[k]; if (!L) return;
+        if (L.eff) { o.m += L.eff * v * mul; o.c += L.eff * v * mul; o.d += L.eff * v * mul; } if (L.effR) Object.entries(L.effR).forEach(([r, x]) => { o[r] += x * v * mul; }); }); });
     return o; }
   function planetCalc(p, R, S) {
     const b = p.b; const t = b.tempMax != null ? b.tempMax : POS_TEMP[p.pos] ?? 50;
@@ -429,7 +433,7 @@ const OG = (() => {
   }
 
   function analyse(text, S) {
-    const { planets, research: R, server, exportedAt, officers, researchBad, researchFallback } = parse(text);
+    const { planets, research: R, server, exportedAt, officers, researchBad, researchFallback, lfLevels } = parse(text);
     if (server.speed) S = Object.assign({}, S, { speed: server.speed });
     if (officers) S = Object.assign({}, S, { geologist: officers.includes('geologist'), engineer: officers.includes('engineer') });
     const msu = c => c[0] + c[1] * S.ratioC + c[2] * S.ratioD; // metal standard units
@@ -437,7 +441,8 @@ const OG = (() => {
     if (researchBad) out.warnings.push(researchFallback
       ? 'Les recherches de cet export sont illisibles (toutes au même niveau) : j\'utilise celles de ton dernier bon export. Réinstalle le favori Export OGame (onglet Export) puis refais l\'export.'
       : 'Les recherches de cet export sont illisibles (toutes au même niveau) : combat, vols et recherches sont faussés. Réinstalle le favori Export OGame (onglet Export) puis refais l\'export, ou corrige les lignes « Recherche » dans Mes données.');
-    S = Object.assign({}, S, { lfEmpire: lfBonus(planets) });
+    const lvl = Object.assign({}, lfLevels, S.lfLevels || {}); // the settings override the export
+    S = Object.assign({}, S, { lfEmpire: lfBonus(planets, lvl), lfLevelsUsed: lvl }); out.lfLevels = lvl;
     const calcs = planets.map(p => planetCalc(p, R, S));
     // live stock: exported amount + production since the export, capped by storage
     const elapsedH = exportedAt ? Math.max(0, ((S.now || Date.now()) - exportedAt) / 3600000) : 0;
