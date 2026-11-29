@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.16.2",
+    "date": "2026-11-29",
+    "notes": [
+      "Empire : nom de la planète en tête de chaque construction, en gros et en couleur"
+    ]
+  },
+  {
     "version": "1.16.1",
     "date": "2026-11-29",
     "notes": [
