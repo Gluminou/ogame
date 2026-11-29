@@ -256,7 +256,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
       <label class="chk"><input type="checkbox" id="ally"> Classe d'alliance Marchands (+5 %)</label>
       <label>Bonus supplémentaires sur les mines (%)<input type="number" id="extra" value="0" step="1"></label>
       <label class="chk"><input type="checkbox" id="nocalib"> Ne pas caler sur les chiffres du jeu</label>
-      <label>Défense : attaquant jusqu'à X fois ta flotte<input type="number" id="threat" min="0.5" max="20" step="0.5" value="2"></label>
+      <label>Défense : attaquant jusqu'à X fois ta flotte<input type="number" id="threat" min="0.5" max="20" step="0.5" value="1"></label>
+      <label>Défense : part de la production du jour (%)<input type="number" id="defShare" min="0" max="100" step="5" value="25"></label>
       <label class="chk"><input type="checkbox" id="defFirst" checked> Payer la défense avant les bâtiments dans le plan</label>
     </div>
     <div class="row">
@@ -1323,17 +1324,10 @@ const CB = (() => {
   ];
   const DEF_SHARE = DEF_MIXES[0];
   // cfg: { have:{RL..LS}, sy, R, stock:{m,c,d}, ratioC, ratioD, dfShips, dfDef, dfDeut, lootPct, attackers:[...], threatMsu }
-  // Defence is worth it only if it costs less than what a raid would take (x1.5). If repelling the full threat costs more,
-  // plan against a smaller attacker (half, then a quarter); failing that, the advice is to keep the stock off the planet.
-  function planDefense(cfg) {
-    const full = planOnce(cfg); if (full.safe || full.noShipyard) return full;
-    const v = r => r.cost[0] + r.cost[1] * cfg.ratioC + r.cost[2] * cfg.ratioD, fits = r => !r.tooBig && v(r) <= 1.5 * Math.max(r.lootMsu, 1);
-    if (fits(full)) return full;
-    const base = cfg.threatMsu || 20 * Math.max(full.lootMsu, 1e5);
-    for (const f of [0.5, 0.25]) { const r = planOnce(Object.assign({}, cfg, { threatMsu: base * f }));
-      if (r.safe || fits(r)) return Object.assign(r, { reduced: f, fullCost: full.tooBig ? null : full.cost, fullTooBig: !!full.tooBig }); }
-    return Object.assign(full, { notWorth: true });
-  }
+  // Dissuasion, not invulnerability: the planet must be clearly less tempting than an undefended one with the same stock
+  // (the best raid on it gains at most 40 % of the loot an open planet would give), within a budget: what a raid would take
+  // and a share of the planet's daily production. If the goal is out of reach, the budget buys the step that cuts the raid gain most.
+  function planDefense(cfg) { return planOnce(cfg); }
   function planOnce(cfg) {
     const rc = cfg.ratioC, rd = cfg.ratioD, R = cfg.R || {};
     const msuOf = k => U[k][1] + U[k][2] * rc + U[k][3] * rd;
@@ -1380,23 +1374,23 @@ const CB = (() => {
     };
     const merged = add => { const u = Object.assign({}, cfg.have); Object.entries(add).forEach(([k, n]) => { u[k] = (u[k] || 0) + n; }); return u; };
     const costOf = add => { const c = [0, 0, 0]; Object.entries(add).forEach(([k, n]) => { c[0] += n * U[k][1]; c[1] += n * U[k][2]; c[2] += n * U[k][3]; }); return c; };
-    const now = worst(cfg.have);
-    if (now.gain <= 0) return { safe: true, add: {}, cost: [0, 0, 0], lootMsu, before: now, after: now };
-    if (!avail.length) return { safe: false, noShipyard: true, add: {}, cost: [0, 0, 0], lootMsu, before: now, after: now };
-    const kMax = 10 * Math.max(lootMsu, 1e5); let best = null; const tried = [];
+    const now = worst(cfg.have), goal = 0.4 * lootMsu;
+    if (now.gain <= goal) return { safe: true, add: {}, cost: [0, 0, 0], lootMsu, goal, before: now, after: now };
+    if (!avail.length) return { safe: false, noShipyard: true, add: {}, cost: [0, 0, 0], lootMsu, goal, before: now, after: now };
+    const budget = Math.max(2e4, Math.min(1.5 * lootMsu, cfg.budget || Infinity)); let best = null, step = null; const tried = [];
     const mixes = avail.includes('PT') ? DEF_MIXES : DEF_MIXES.slice(0, 1);
     for (const m of mixes) {
       mix = m;
-      let k = Math.max(2e4, lootMsu * 0.1), w = worst(merged(plus(k)));
-      while (w.gain > 0 && k < kMax) { k *= 2; w = worst(merged(plus(k))); }
-      if (w.gain > 0) { if (!best) best = { tooBig: true, add: plus(k), w }; continue; }
+      let k = Math.min(budget, Math.max(2e4, lootMsu * 0.1)), w = worst(merged(plus(k)));
+      while (w.gain > goal && k < budget) { k = Math.min(budget, k * 2); w = worst(merged(plus(k))); }
+      if (w.gain > goal) { if (!step || w.gain < step.w.gain) step = { add: plus(k), w }; continue; } // out of reach: the budget's best step
       let lo = k / 2, hi = k, wHi = w;
-      for (let i = 0; i < 5; i++) { const md = (lo + hi) / 2; const wm = worst(merged(plus(md))); if (wm.gain <= 0) { hi = md; wHi = wm; } else lo = md; }
+      for (let i = 0; i < 5; i++) { const md = (lo + hi) / 2; const wm = worst(merged(plus(md))); if (wm.gain <= goal) { hi = md; wHi = wm; } else lo = md; }
       const add = plus(hi); const v = val(costOf(add)); tried.push({ v, add });
-      if (!best || best.tooBig || v < best.v) best = { add, v, w: wHi };
+      if (!best || v < best.v) best = { add, v, w: wHi };
     }
-    if (best.tooBig) return { safe: false, tooBig: true, add: best.add, cost: costOf(best.add), lootMsu, before: now, after: best.w };
-    return { safe: false, add: best.add, cost: costOf(best.add), lootMsu, before: now, after: best.w, tried };
+    if (!best) return { safe: false, partial: true, add: step.add, cost: costOf(step.add), lootMsu, goal, budget, before: now, after: step.w };
+    return { safe: false, add: best.add, cost: costOf(best.add), lootMsu, goal, budget, before: now, after: best.w, tried };
   }
 
   return { U, SHIPS, ATTACK_SHIPS, DEFS, RF, parseReport, planDefense, DEF_REQ, fodderPlan, ipmStrike, ipmRange, ipmFlightS, IPM_COST, splitReports, simulate, optimize, buildSide, num, shipSpeed, FUEL };
@@ -1405,9 +1399,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.11.1";
+const APP_RELEASE="1.12.0";
 const APP_DATE="2026-11-29";
-const APP_VERSION="202611290006"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202611290014"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1470,7 +1464,7 @@ const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TAGS = { urgent:'Urgent', important:'Important', eco:'Production', infra:'Infrastructure', lf:'Formes de vie', def:'Défense', res:'Recherche' };
 
-function settings(){ const S = { speed:+$("speed").value||8, fillHours:+$('fill').value||24, ratioC:+$('rc').value||1.5, ratioD:+$('rd').value||3, collector:$('col').checked, geologist:$('geo').checked, engineer:$('eng').checked, allyTrader:$('ally').checked, extraPct:+$('extra').value||0, noCalib:$('nocalib').checked, planDays:+$('planDays').value||3, researchShare: $('rshare').value === '' ? 20 : +$('rshare').value, researchPlanet: $('rplanet').value || store.get('og_rplanet') || '', threat:+$('threat').value||2, defFirst:$('defFirst').checked , autoRates: $('autoRates').checked };
+function settings(){ const S = { speed:+$("speed").value||8, fillHours:+$('fill').value||24, ratioC:+$('rc').value||1.5, ratioD:+$('rd').value||3, collector:$('col').checked, geologist:$('geo').checked, engineer:$('eng').checked, allyTrader:$('ally').checked, extraPct:+$('extra').value||0, noCalib:$('nocalib').checked, planDays:+$('planDays').value||3, researchShare: $('rshare').value === '' ? 20 : +$('rshare').value, researchPlanet: $('rplanet').value || store.get('og_rplanet') || '', threat:+$('threat').value||2, defShare: $('defShare').value === '' ? 25 : +$('defShare').value, defFirst:$('defFirst').checked , autoRates: $('autoRates').checked };
   if (S.autoRates && CS.rates) { S.ratioC = CS.rates.ratioC; S.ratioD = CS.rates.ratioD; S.surplus = CS.rates.surplus; }
   return S; }
 
@@ -1672,7 +1666,7 @@ async function bgMany(jobs, onDone){ const pool = BGPOOL(); let next = 0;
   await Promise.all(pool.map(async bg => { while (next < jobs.length) { const j = jobs[next++]; let r = null; try { r = await bg(j.fn, j.args, j.ctx); } catch (e) {} onDone(j, r); } })); }
 function defenseFor(text, S){
   let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
-  const key = ['d2', h, S.threat, S.ratioC, S.ratioD].join('|');
+  const key = ['d3', h, S.threat, S.defShare, S.ratioC, S.ratioD].join('|');
   if (DZ.key === key) return DZ.val;
   // same export as last time: the saved result shows at once
   try { const c = JSON.parse(store.get('og_defense') || 'null'); if (c && c.key === key) { DZ.key = key; DZ.val = c.val; return DZ.val; } } catch(e){}
@@ -1687,7 +1681,8 @@ async function computeDefense(text, S, key){
   const byName = {}, orders = {}; const threatMsu = Math.max(5e5, S.threat * fleet);
   const jobs = P.planets.filter(p => p.stock).map(p => {
     const have = {}; Object.entries(DEFKEY).forEach(([k, s]) => { have[k] = p.b[s] || 0; });
-    return BG('planDefense', [{ have, sy: p.b.shipyard || 0, R, stock: p.stock, ratioC: S.ratioC, ratioD: S.ratioD, dfShips: (sv.dfShips ?? 30) / 100, dfDef: (sv.dfDef ?? 0) / 100, dfDeut: sv.dfDeut !== false, lootPct: 0.5, threatMsu }])
+    const st = p.stock, day = 24 * ((st.prodm || 0) + (st.prodc || 0) * S.ratioC + (st.prodd || 0) * S.ratioD);
+    return BG('planDefense', [{ have, sy: p.b.shipyard || 0, R, stock: p.stock, budget: day * (S.defShare ?? 25) / 100, ratioC: S.ratioC, ratioD: S.ratioD, dfShips: (sv.dfShips ?? 30) / 100, dfDef: (sv.dfDef ?? 0) / 100, dfDeut: sv.dfDeut !== false, lootPct: 0.5, threatMsu }])
       .then(d => { d.threatMsu = threatMsu; d.have = have; byName[p.name] = d;
         if (!d.safe && !d.noShipyard && Object.keys(d.add).length) orders[p.name] = { name: 'Défense : ' + defList(d.add), cost: d.cost }; }, () => {});
   });
@@ -1713,19 +1708,16 @@ function defBlock(d, x){
   const rows = ORDER.filter(k => target(k) > 0).map(k => { const h = have[k] || 0, g = target(k); const okk = h >= g;
     return `<div style="display:grid;grid-template-columns:1fr 92px 56px;gap:8px;padding:2px 0;border-top:1px solid var(--line)"><span>${esc(g > 1 && PLURAL[k] ? PLURAL[k][0].toUpperCase() + PLURAL[k].slice(1) : CB.U[k][0])}</span><span style="text-align:right">${okk ? '<span class="ok">✓</span>' : `<b class="warnc">+${f(g - h)}</b>`}</span><span style="text-align:right"><b>${f(g)}</b></span></div>`; }).join('');
   const table = rows ? `<div style="margin:6px 0 4px"><div class="note" style="display:grid;grid-template-columns:1fr 92px 56px;gap:8px;font-size:11px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px"><span>Défense</span><span style="text-align:right;white-space:nowrap">À construire</span><span style="text-align:right">Objectif</span></div>${rows}</div>` : '';
-  if (d.safe) return wrap('', `<b class="ok">Suffisante.</b> Avec ${f(d.lootMsu)} de butin possible, ${who} ne gagne rien à t'attaquer.${table}`);
+  if (d.safe) return wrap('', `<b class="ok">Dissuasive.</b> Avec ${f(d.lootMsu)} de butin possible, face à ${who}, le meilleur raid ${d.before.gain > 0 ? `ne rapporterait que ${f(d.before.gain)}, bien moins qu'une planète sans défense : il ira voir ailleurs` : `lui ferait perdre de l'argent`}.${table}`);
   const now = d.before && d.before.by ? ` Aujourd'hui, un raid avec ${atk(d.before)} rapporterait environ <b class="red">+${f(d.before.gain)}</b>.` : ` Aujourd'hui, la planète n'a pas de défense : le moindre raid emporte la moitié des ressources (${f(d.lootMsu)}).`;
   if (d.noShipyard) return wrap('', `<b class="red">Aucune défense possible :</b> pas de chantier spatial.${now} Ne laisse pas de ressources dessus.`);
-  const keep = ' Garde plutôt peu de ressources sur cette planète : dépense-les, envoie-les où elles servent, ou fais-les voyager avec ta flotte (fleetsave) avant de te déconnecter.';
-  if (d.notWorth) return wrap('', `<b class="red">Pas rentable à défendre.</b>${now} Repousser ${who} coûterait ${d.tooBig ? 'plus que tout ce que la planète peut raisonnablement construire' : f(d.cost[0] + d.cost[1] * settings().ratioC + d.cost[2] * settings().ratioD)}, bien plus que ce qu'un raid t'enlèverait (${f(d.lootMsu)}).${keep}`);
-  if (d.reduced && d.safe) return wrap('', `<b class="ok">Suffisante contre un attaquant moyen.</b> Ta défense repousse un attaquant jusqu'à ${f(d.threatMsu * d.reduced)} de flotte. Contre ${who}, une défense coûterait plus qu'un raid ne te prendrait.${keep}${table}`);
-  if (d.reduced) return wrap('', `<b class="warnc">À renforcer, sans viser trop haut.</b>${now} Repousser ${who} coûterait plus qu'un raid ne te prendrait (${f(d.lootMsu)}). L'objectif ci-dessous vise un attaquant jusqu'à ${f(d.threatMsu * d.reduced)} de flotte, pour un coût de ${esc(fullCost(d.cost))}.${table}<span class="note">Contre plus gros, ne compte pas sur la défense.${keep}</span>`);
-  if (d.tooBig) return wrap('', `<b class="red">Trop de ressources à protéger.</b>${now} Même la défense ci-dessous ne suffirait pas : dépense ou transporte le stock et mets ta flotte à l'abri.${table}`);
-  const after = d.after && d.after.by ? ` Ensuite, le raid le plus rentable (${atk(d.after)}) perdrait ${f(-d.after.gain)}.` : ` Ensuite, ${who} ne gagne plus le combat.`;
+  const keep = ' Le plus sûr reste de ne pas laisser de gros stock à quai : dépense-le, envoie-le où il sert, ou fais-le voyager avec ta flotte avant de te déconnecter.';
+  if (d.partial) return wrap('', `<b class="warnc">Étape de défense.</b>${now} Rendre la planète nettement moins tentante qu'une planète sans défense coûterait plus que ton budget (${f(d.budget)} : un raid ou ${settings().defShare ?? 25} % de la production du jour). Voici ce que ce budget achète de plus utile : ensuite, le meilleur raid ne rapporterait plus que ${f(Math.max(0, d.after.gain))}.${table}<span class="note">Coût : ${esc(fullCost(d.cost))}. Le reste viendra aux prochains exports.${keep}</span>`);
+  const after = d.after && d.after.by ? (d.after.gain > 0 ? ` Ensuite, le meilleur raid (${atk(d.after)}) ne rapporterait plus que ${f(d.after.gain)}, moins de la moitié d'une planète sans défense : assez pour qu'il aille voir ailleurs.` : ` Ensuite, le raid le plus rentable (${atk(d.after)}) perdrait ${f(-d.after.gain)}.`) : ` Ensuite, ${who} ne gagne plus le combat.`;
   const alt = !(d.add && d.add.PT) && d.tried ? d.tried.filter(x => x.add.PT).sort((a, b) => a.v - b.v)[0] : null;
   const best = d.tried ? Math.min(...d.tried.map(x => x.v)) : 0;
   const altTxt = alt ? `<div class="note" style="margin-top:6px">Sans lanceur de plasma, c'est la défense la moins chère. Variante avec plasma, à construire : ${esc(defList(alt.add))}, pour ${f(alt.v)} au lieu de ${f(best)} (+${Math.round((alt.v / best - 1) * 100)} %). Plus solide contre les bombardiers et les grosses flottes.</div>` : '';
-  return wrap('', `<b class="warnc">Insuffisante.</b>${now}${table}<span class="note">Coût de ce qui est à construire : ${esc(fullCost(d.cost))}.</span>${after} L'objectif est recalculé à chaque export, selon le stock du moment.${altTxt}`);
+  return wrap('', `<b class="warnc">Pas assez dissuasive.</b>${now}${table}<span class="note">Coût de ce qui est à construire : ${esc(fullCost(d.cost))}.</span>${after} L'objectif est recalculé à chaque export, selon le stock du moment.${altTxt}`);
 }
 
 // ---------- Research tab ----------
@@ -2678,7 +2670,7 @@ function syRefresh(ch){
 }
 function syInit(){ window.addEventListener('appsync', e => syRefresh(new Set(e.detail.keys))); }
 function loadSettings(){
-  try { const s = JSON.parse(store.get('og_settings_v2')||'null'); if (s){ $('speed').value=s.speed; $('fill').value=s.fillHours; $('rc').value=s.ratioC; $('rd').value=s.ratioD; $('col').checked=s.collector; $('geo').checked=s.geologist; $('eng').checked=s.engineer; if (s.planDays) $('planDays').value=s.planDays; $('ally').checked=!!s.allyTrader; $('extra').value=s.extraPct||0; $('nocalib').checked=!!s.noCalib; if (s.researchShare != null) $('rshare').value=s.researchShare; if (s.autoRates != null) $('autoRates').checked=!!s.autoRates; if (s.threat) $('threat').value=s.threat; if (s.defFirst != null) $('defFirst').checked=!!s.defFirst; } } catch(e){}
+  try { const s = JSON.parse(store.get('og_settings_v2')||'null'); if (s){ $('speed').value=s.speed; $('fill').value=s.fillHours; $('rc').value=s.ratioC; $('rd').value=s.ratioD; $('col').checked=s.collector; $('geo').checked=s.geologist; $('eng').checked=s.engineer; if (s.planDays) $('planDays').value=s.planDays; $('ally').checked=!!s.allyTrader; $('extra').value=s.extraPct||0; $('nocalib').checked=!!s.noCalib; if (s.researchShare != null) $('rshare').value=s.researchShare; if (s.autoRates != null) $('autoRates').checked=!!s.autoRates; if (s.threat) $('threat').value=s.threat; if (s.defShare != null) $('defShare').value = s.defShare; if (s.defFirst != null) $('defFirst').checked=!!s.defFirst; } } catch(e){}
 }
 function loadExp(){
   try { const ex = JSON.parse(store.get('og_exp') || 'null'); if (ex) { $('exTop1').value = ex.top1 || ''; $('exMult').value = ex.mult || 1; $('exSlots').value = ex.slots || ''; } } catch(e){}
@@ -2692,7 +2684,7 @@ function init(){
   const saved = store.get('og_data_v4'); $('data').value = saved || DEFAULT_DATA; if (!$('data').value.trim()) { $('inputPanel').open = true; }
   loadSettings();
   $('go').onclick = run;
-  ['speed','fill','rc','rd','autoRates','col','geo','eng','ally','extra','nocalib','planDays','rshare','threat','defFirst'].forEach(id => $(id).addEventListener('change', run));
+  ['speed','fill','rc','rd','autoRates','col','geo','eng','ally','extra','nocalib','planDays','rshare','threat','defShare','defFirst'].forEach(id => $(id).addEventListener('change', run));
   $('rplanet').addEventListener('change', () => { store.set('og_rplanet', $('rplanet').value); run(); });
   $('copyTpl').onclick = async () => { try { await navigator.clipboard.writeText(TEMPLATE); $('copyMsg').textContent = 'Modèle copié.'; } catch(e){ $('data').value = TEMPLATE; $('copyMsg').textContent = 'Copie refusée : le modèle a été placé dans la zone de texte.'; $('inputPanel').open = true; } };
   $('aPlanet').addEventListener('change', () => { fillAttFleet(); if (CS.lastReport) ipmAdvise(); });

@@ -290,17 +290,10 @@ const CB = (() => {
   ];
   const DEF_SHARE = DEF_MIXES[0];
   // cfg: { have:{RL..LS}, sy, R, stock:{m,c,d}, ratioC, ratioD, dfShips, dfDef, dfDeut, lootPct, attackers:[...], threatMsu }
-  // Defence is worth it only if it costs less than what a raid would take (x1.5). If repelling the full threat costs more,
-  // plan against a smaller attacker (half, then a quarter); failing that, the advice is to keep the stock off the planet.
-  function planDefense(cfg) {
-    const full = planOnce(cfg); if (full.safe || full.noShipyard) return full;
-    const v = r => r.cost[0] + r.cost[1] * cfg.ratioC + r.cost[2] * cfg.ratioD, fits = r => !r.tooBig && v(r) <= 1.5 * Math.max(r.lootMsu, 1);
-    if (fits(full)) return full;
-    const base = cfg.threatMsu || 20 * Math.max(full.lootMsu, 1e5);
-    for (const f of [0.5, 0.25]) { const r = planOnce(Object.assign({}, cfg, { threatMsu: base * f }));
-      if (r.safe || fits(r)) return Object.assign(r, { reduced: f, fullCost: full.tooBig ? null : full.cost, fullTooBig: !!full.tooBig }); }
-    return Object.assign(full, { notWorth: true });
-  }
+  // Dissuasion, not invulnerability: the planet must be clearly less tempting than an undefended one with the same stock
+  // (the best raid on it gains at most 40 % of the loot an open planet would give), within a budget: what a raid would take
+  // and a share of the planet's daily production. If the goal is out of reach, the budget buys the step that cuts the raid gain most.
+  function planDefense(cfg) { return planOnce(cfg); }
   function planOnce(cfg) {
     const rc = cfg.ratioC, rd = cfg.ratioD, R = cfg.R || {};
     const msuOf = k => U[k][1] + U[k][2] * rc + U[k][3] * rd;
@@ -347,23 +340,23 @@ const CB = (() => {
     };
     const merged = add => { const u = Object.assign({}, cfg.have); Object.entries(add).forEach(([k, n]) => { u[k] = (u[k] || 0) + n; }); return u; };
     const costOf = add => { const c = [0, 0, 0]; Object.entries(add).forEach(([k, n]) => { c[0] += n * U[k][1]; c[1] += n * U[k][2]; c[2] += n * U[k][3]; }); return c; };
-    const now = worst(cfg.have);
-    if (now.gain <= 0) return { safe: true, add: {}, cost: [0, 0, 0], lootMsu, before: now, after: now };
-    if (!avail.length) return { safe: false, noShipyard: true, add: {}, cost: [0, 0, 0], lootMsu, before: now, after: now };
-    const kMax = 10 * Math.max(lootMsu, 1e5); let best = null; const tried = [];
+    const now = worst(cfg.have), goal = 0.4 * lootMsu;
+    if (now.gain <= goal) return { safe: true, add: {}, cost: [0, 0, 0], lootMsu, goal, before: now, after: now };
+    if (!avail.length) return { safe: false, noShipyard: true, add: {}, cost: [0, 0, 0], lootMsu, goal, before: now, after: now };
+    const budget = Math.max(2e4, Math.min(1.5 * lootMsu, cfg.budget || Infinity)); let best = null, step = null; const tried = [];
     const mixes = avail.includes('PT') ? DEF_MIXES : DEF_MIXES.slice(0, 1);
     for (const m of mixes) {
       mix = m;
-      let k = Math.max(2e4, lootMsu * 0.1), w = worst(merged(plus(k)));
-      while (w.gain > 0 && k < kMax) { k *= 2; w = worst(merged(plus(k))); }
-      if (w.gain > 0) { if (!best) best = { tooBig: true, add: plus(k), w }; continue; }
+      let k = Math.min(budget, Math.max(2e4, lootMsu * 0.1)), w = worst(merged(plus(k)));
+      while (w.gain > goal && k < budget) { k = Math.min(budget, k * 2); w = worst(merged(plus(k))); }
+      if (w.gain > goal) { if (!step || w.gain < step.w.gain) step = { add: plus(k), w }; continue; } // out of reach: the budget's best step
       let lo = k / 2, hi = k, wHi = w;
-      for (let i = 0; i < 5; i++) { const md = (lo + hi) / 2; const wm = worst(merged(plus(md))); if (wm.gain <= 0) { hi = md; wHi = wm; } else lo = md; }
+      for (let i = 0; i < 5; i++) { const md = (lo + hi) / 2; const wm = worst(merged(plus(md))); if (wm.gain <= goal) { hi = md; wHi = wm; } else lo = md; }
       const add = plus(hi); const v = val(costOf(add)); tried.push({ v, add });
-      if (!best || best.tooBig || v < best.v) best = { add, v, w: wHi };
+      if (!best || v < best.v) best = { add, v, w: wHi };
     }
-    if (best.tooBig) return { safe: false, tooBig: true, add: best.add, cost: costOf(best.add), lootMsu, before: now, after: best.w };
-    return { safe: false, add: best.add, cost: costOf(best.add), lootMsu, before: now, after: best.w, tried };
+    if (!best) return { safe: false, partial: true, add: step.add, cost: costOf(step.add), lootMsu, goal, budget, before: now, after: step.w };
+    return { safe: false, add: best.add, cost: costOf(best.add), lootMsu, goal, budget, before: now, after: best.w, tried };
   }
 
   return { U, SHIPS, ATTACK_SHIPS, DEFS, RF, parseReport, planDefense, DEF_REQ, fodderPlan, ipmStrike, ipmRange, ipmFlightS, IPM_COST, splitReports, simulate, optimize, buildSide, num, shipSpeed, FUEL };
