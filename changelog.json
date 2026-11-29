@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.16.1",
+    "date": "2026-11-29",
+    "notes": [
+      "Historique : quantités à plusieurs milliers (« Lanceur de missiles-2.7830 », « 1.865 » réparés) bien lues dans les rapports de combat ; les pertes en défense des attaques subies sont maintenant complètes"
+    ]
+  },
+  {
     "version": "1.16.0",
     "date": "2026-11-29",
     "notes": [

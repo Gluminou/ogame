@@ -1421,9 +1421,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.16.0";
+const APP_RELEASE="1.16.1";
 const APP_DATE="2026-11-29";
-const APP_VERSION="202611290059"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202611290227"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2654,8 +2654,8 @@ function hiDetail(msg, won, debris, role){
   const cls = (from, to) => { const l = L.slice(from, to).find(x => /^classe\s*:/.test(N(x))); return l ? l.replace(/^classe\s*:\s*/i, '') : ''; };
   // each unit line: "<name>-<lost><left>"; known = how many you have now (export), to split the digits
   const units = (from, to, known, allGone) => { const out = {};
-    L.slice(from, to).forEach(line => { const m = line.match(/^(.+?)-(\d*)$/); if (!m) return; const k = findU(m[1]); if (!k) return;
-      const dg = m[2]; let lost = null, left = null;
+    L.slice(from, to).forEach(line => { const m = line.match(/^(.+?)-([\d.]*)$/); if (!m) return; const k = findU(m[1]); if (!k) return;
+      const dg = m[2].replace(/\./g, ''); let lost = null, left = null;
       if (dg === '') { lost = 0; left = 0; }
       else if (allGone && /0$/.test(dg)) { lost = +dg.slice(0, -1) || 0; left = 0; }
       else if (known && known[k] != null) for (let i = 0; i < dg.length && lost == null; i++) { const a = +(dg.slice(0, i) || 0), b = +dg.slice(i); if (b === known[k]) { lost = a; left = b; } else if (a + b === known[k]) { lost = a; left = b; } }
@@ -2670,7 +2670,7 @@ function hiDetail(msg, won, debris, role){
   // won = the attacker won (the defender's units are all gone); otherwise the attacker's fleet is
   const dUnits = units(idf + 1, ir > 0 ? ir : undefined, role === 'def' ? known : null, won), aUnits = units(ia + 1, idf > 0 ? idf : undefined, role === 'def' ? null : known, role === 'def' && !won);
   if (debris) hiResolve([aUnits, dUnits], debris, ((CS.parsed && CS.parsed.server && CS.parsed.server.dfShips) ?? 40) / 100);
-  const repaired = {}; if (ir >= 0) L.slice(ir + 1).forEach(line => { const m = line.match(/^(.+?)\s*(\d+)$/); if (!m) return; const k = findU(m[1]); if (k) repaired[k] = +m[2]; });
+  const repaired = {}; if (ir >= 0) L.slice(ir + 1).forEach(line => { const m = line.match(/^(.+?)\s*(\d{1,3}(?:\.\d{3})+|\d+)$/); if (!m) return; const k = findU(m[1]); if (k) repaired[k] = (repaired[k] || 0) + +m[2].replace(/\./g, ''); });
   const rounds = ((L.find(x => /rounds?\s*:/.test(N(x))) || '').match(/\d+(?=\s*$)/) || [])[0];
   const hon = (msg.match(/\(([^()]*?):\s*([+-]?\d+)\)\s*vs\.?\s*\(([^()]*?):\s*([+-]?\d+)\)/) || []);
   const rec = (msg.match(/=>\s*(\d+)\s*recycleur/i) || [])[1];
@@ -2728,9 +2728,9 @@ function hiParse(msg){
     if (ia >= 0 && !lossV) {
       const pc = (L[ia].match(/(\d+:\d+:\d+)/) || [])[1]; const pl = ((CS.parsed && CS.parsed.planets) || []).find(p => p.coords === pc);
       const lost = {}; let unsure = false;
-      L.slice(ia + 1, idf > 0 ? idf : undefined).forEach(line => { const m = line.match(/^(.+?)-(\d*)$/); if (!m) return;
+      L.slice(ia + 1, idf > 0 ? idf : undefined).forEach(line => { const m = line.match(/^(.+?)-([\d.]*)$/); if (!m) return;
         const nm = hiNorm(m[1]).trim(); const k = CB.SHIPS.find(s => CB.U[s][8].some(a => nm === a) || hiNorm(CB.U[s][0]) === nm); if (!k) return;
-        const dg = m[2]; const have = pl ? pl.b[SHIPKEY[k]] : undefined; let loss = null;
+        const dg = m[2].replace(/\./g, ''); const have = pl ? pl.b[SHIPKEY[k]] : undefined; let loss = null;
         if (have != null) for (let i = 0; i <= dg.length - 1 && loss == null; i++) { const a = +(dg.slice(0, i) || 0), b = +dg.slice(i);
           if (b === have || a + b === have) loss = a; } // export taken after the fight (left = what you have) or before it (lost + left)
         if (loss == null) { if (dg.length <= 2) loss = 0; else unsure = true; }

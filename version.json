@@ -1,8 +1,8 @@
 {
-  "v": "202611290059",
-  "version": "1.16.0",
+  "v": "202611290227",
+  "version": "1.16.1",
   "date": "2026-11-29",
   "notes": [
-    "Historique : rapports de combat où tu as été attaqué, reconnus quand la planète attaquée est à toi ; ressources volées, tes pertes (vaisseaux et défenses non réparées), débris à recycler, flotte de l'attaquant, et un bilan « Attaques subies » (planète la plus visée)"
+    "Historique : quantités à plusieurs milliers (« Lanceur de missiles-2.7830 », « 1.865 » réparés) bien lues dans les rapports de combat ; les pertes en défense des attaques subies sont maintenant complètes"
   ]
 }
