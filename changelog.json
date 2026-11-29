@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.11.1",
+    "date": "2026-11-29",
+    "notes": [
+      "Défense : plus de défense qui coûte davantage qu'un raid n'en prendrait ; l'objectif vise alors un attaquant plus petit (moitié, puis quart), ou la planète est signalée « pas rentable à défendre » avec le conseil de vider le stock"
+    ]
+  },
+  {
     "version": "1.11.0",
     "date": "2026-11-28",
     "notes": [

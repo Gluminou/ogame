@@ -290,7 +290,18 @@ const CB = (() => {
   ];
   const DEF_SHARE = DEF_MIXES[0];
   // cfg: { have:{RL..LS}, sy, R, stock:{m,c,d}, ratioC, ratioD, dfShips, dfDef, dfDeut, lootPct, attackers:[...], threatMsu }
+  // Defence is worth it only if it costs less than what a raid would take (x1.5). If repelling the full threat costs more,
+  // plan against a smaller attacker (half, then a quarter); failing that, the advice is to keep the stock off the planet.
   function planDefense(cfg) {
+    const full = planOnce(cfg); if (full.safe || full.noShipyard) return full;
+    const v = r => r.cost[0] + r.cost[1] * cfg.ratioC + r.cost[2] * cfg.ratioD, fits = r => !r.tooBig && v(r) <= 1.5 * Math.max(r.lootMsu, 1);
+    if (fits(full)) return full;
+    const base = cfg.threatMsu || 20 * Math.max(full.lootMsu, 1e5);
+    for (const f of [0.5, 0.25]) { const r = planOnce(Object.assign({}, cfg, { threatMsu: base * f }));
+      if (r.safe || fits(r)) return Object.assign(r, { reduced: f, fullCost: full.tooBig ? null : full.cost, fullTooBig: !!full.tooBig }); }
+    return Object.assign(full, { notWorth: true });
+  }
+  function planOnce(cfg) {
     const rc = cfg.ratioC, rd = cfg.ratioD, R = cfg.R || {};
     const msuOf = k => U[k][1] + U[k][2] * rc + U[k][3] * rd;
     const ok = k => Object.entries(DEF_REQ[k]).every(([q, l]) => (q === 'sy' ? cfg.sy || 0 : R[q] || 0) >= l);

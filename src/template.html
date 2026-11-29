@@ -377,8 +377,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.11.0";
-const APP_DATE="2026-11-28";
+const APP_RELEASE="1.11.1";
+const APP_DATE="2026-11-29";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
 const TEMPLATE = `Planete: NomDeLaPlanete
@@ -644,7 +644,7 @@ async function bgMany(jobs, onDone){ const pool = BGPOOL(); let next = 0;
   await Promise.all(pool.map(async bg => { while (next < jobs.length) { const j = jobs[next++]; let r = null; try { r = await bg(j.fn, j.args, j.ctx); } catch (e) {} onDone(j, r); } })); }
 function defenseFor(text, S){
   let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
-  const key = [h, S.threat, S.ratioC, S.ratioD].join('|');
+  const key = ['d2', h, S.threat, S.ratioC, S.ratioD].join('|');
   if (DZ.key === key) return DZ.val;
   // same export as last time: the saved result shows at once
   try { const c = JSON.parse(store.get('og_defense') || 'null'); if (c && c.key === key) { DZ.key = key; DZ.val = c.val; return DZ.val; } } catch(e){}
@@ -688,6 +688,10 @@ function defBlock(d, x){
   if (d.safe) return wrap('', `<b class="ok">Suffisante.</b> Avec ${f(d.lootMsu)} de butin possible, ${who} ne gagne rien à t'attaquer.${table}`);
   const now = d.before && d.before.by ? ` Aujourd'hui, un raid avec ${atk(d.before)} rapporterait environ <b class="red">+${f(d.before.gain)}</b>.` : ` Aujourd'hui, la planète n'a pas de défense : le moindre raid emporte la moitié des ressources (${f(d.lootMsu)}).`;
   if (d.noShipyard) return wrap('', `<b class="red">Aucune défense possible :</b> pas de chantier spatial.${now} Ne laisse pas de ressources dessus.`);
+  const keep = ' Garde plutôt peu de ressources sur cette planète : dépense-les, envoie-les où elles servent, ou fais-les voyager avec ta flotte (fleetsave) avant de te déconnecter.';
+  if (d.notWorth) return wrap('', `<b class="red">Pas rentable à défendre.</b>${now} Repousser ${who} coûterait ${d.tooBig ? 'plus que tout ce que la planète peut raisonnablement construire' : f(d.cost[0] + d.cost[1] * settings().ratioC + d.cost[2] * settings().ratioD)}, bien plus que ce qu'un raid t'enlèverait (${f(d.lootMsu)}).${keep}`);
+  if (d.reduced && d.safe) return wrap('', `<b class="ok">Suffisante contre un attaquant moyen.</b> Ta défense repousse un attaquant jusqu'à ${f(d.threatMsu * d.reduced)} de flotte. Contre ${who}, une défense coûterait plus qu'un raid ne te prendrait.${keep}${table}`);
+  if (d.reduced) return wrap('', `<b class="warnc">À renforcer, sans viser trop haut.</b>${now} Repousser ${who} coûterait plus qu'un raid ne te prendrait (${f(d.lootMsu)}). L'objectif ci-dessous vise un attaquant jusqu'à ${f(d.threatMsu * d.reduced)} de flotte, pour un coût de ${esc(fullCost(d.cost))}.${table}<span class="note">Contre plus gros, ne compte pas sur la défense.${keep}</span>`);
   if (d.tooBig) return wrap('', `<b class="red">Trop de ressources à protéger.</b>${now} Même la défense ci-dessous ne suffirait pas : dépense ou transporte le stock et mets ta flotte à l'abri.${table}`);
   const after = d.after && d.after.by ? ` Ensuite, le raid le plus rentable (${atk(d.after)}) perdrait ${f(-d.after.gain)}.` : ` Ensuite, ${who} ne gagne plus le combat.`;
   const alt = !(d.add && d.add.PT) && d.tried ? d.tried.filter(x => x.add.PT).sort((a, b) => a.v - b.v)[0] : null;

@@ -1,8 +1,8 @@
 {
-  "v": "202611281148",
-  "version": "1.11.0",
-  "date": "2026-11-28",
+  "v": "202611290006",
+  "version": "1.11.1",
+  "date": "2026-11-29",
   "notes": [
-    "Cibles : carte des espionnages, une case par tranche de 10 systèmes, avec le nombre de rapports, les zones rentables en vert, tes planètes et les zones proches jamais sondées ; toucher une case filtre la liste sur cette zone"
+    "Défense : plus de défense qui coûte davantage qu'un raid n'en prendrait ; l'objectif vise alors un attaquant plus petit (moitié, puis quart), ou la planète est signalée « pas rentable à défendre » avec le conseil de vider le stock"
   ]
 }
