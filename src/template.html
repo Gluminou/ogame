@@ -123,6 +123,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
     <div class="kpis" id="kpis" style="margin-top:10px"></div>
     <div id="warns"></div>
   </div>
+  <div id="gplan"></div>
 
 
   <div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:22px 0 12px"><h2>Planètes</h2><span class="note">Les pastilles <span class="pill">1</span> repèrent dans les niveaux les bâtiments à construire, dans l'ordre. Touche une construction pour voir pourquoi.</span></div>
@@ -378,7 +379,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.12.0";
+const APP_RELEASE="1.13.0";
 const APP_DATE="2026-11-29";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -494,6 +495,7 @@ function run(){
   showStamp(res.exportedAt);
   res.defense = dz ? dz.byName : null;
   $('planets').innerHTML = res.planets.map(x => planetCard(x, S, res.defense)).join('');
+  $('gplan').innerHTML = globalPlanHtml(res, S, dz);
   renderVue(res);
   renderPlan(res);
   if (location.hash === '#cibles') renderTargets();
@@ -643,6 +645,71 @@ const BG = makeBG();
 const BGPOOL = (() => { let pool = null; return () => pool || (pool = [BG, ...Array.from({ length: Math.max(0, Math.min(3, (navigator.hardwareConcurrency || 2) - 2)) }, makeBG)]); })();
 async function bgMany(jobs, onDone){ const pool = BGPOOL(); let next = 0;
   await Promise.all(pool.map(async bg => { while (next < jobs.length) { const j = jobs[next++]; let r = null; try { r = await bg(j.fn, j.args, j.ctx); } catch (e) {} onDone(j, r); } })); }
+// ---------- Global plan: one ranking for the whole empire ----------
+// Every useful action competes: urgent fixes, defence steps, mines and energy, research, fleet steps.
+// Ranked by urgency, then by how fast each pays for itself. The stock of all planets is one pot: an action is launched now
+// if the pot covers it, the missing part comes from the nearest planets that have it. A planet with nothing worth building
+// sends its stock to the planets that use it best.
+const lc1 = s => s ? s[0].toLowerCase() + s.slice(1) : s;
+function globalPlan(res, S, dz){
+  const f = OG.fmt, P = res.planets, msu = c => (c[0] || 0) + (c[1] || 0) * S.ratioC + (c[2] || 0) * S.ratioD;
+  const acts = [], byName = {}; P.forEach(x => byName[x.p.name] = x);
+  P.forEach(x => {
+    // one building queue per planet: its most urgent fix, otherwise its best investment
+    const urg = (x.recs || []).find(r => r.type === 'urgent' && r.cost && msu(r.cost) > 0);
+    if (urg) acts.push({ pl: x.p.name, what: urg.title, cost: urg.cost, rank: 0, why: 'urgent : ' + lc1(urg.why.split('. ')[0]), q: 'build' });
+    else { const c = (x.cands || []).filter(c => c.payback > 0 && c.payback < 24 * 45).sort((a, b) => a.payback - b.payback)[0];
+      if (c) acts.push({ pl: x.p.name, what: c.name, cost: c.cost, rank: 2, pb: c.payback, why: `+${f(c.gain)}/h, remboursé en ${fmtDur(c.payback)}${c.needEnergy ? ' (prévois l\'énergie)' : ''}`, q: 'build' }); }
+    // the shipyard works alongside: a defence step if the planet is not dissuasive
+    const d = dz && dz.byName && dz.byName[x.p.name];
+    if (d && !d.safe && !d.noShipyard && d.add && Object.keys(d.add).length) acts.push({ pl: x.p.name, what: 'Défense : ' + defList(d.add), cost: d.cost, rank: 1, why: `protège ${f(d.lootMsu)} de butin possible`, q: 'yard' });
+  });
+  const host = res.researchHost && res.researchHost.name;
+  if (host) { const r = (res.research || []).filter(r => r.cost)[0];
+    if (r) acts.push({ pl: host, what: r.title, cost: r.cost, rank: r.payback ? 2 : 3, pb: r.payback || 24 * 20, why: r.payback ? `recherche, remboursée en ${fmtDur(r.payback)}` : 'recherche : ' + lc1((r.why || '').split('. ')[0]), q: 'lab' }); }
+  // fleet: first step of the Fleet tab, if it was computed
+  try { const st = FL.lastSteps && FL.lastSteps[0]; if (st && Object.keys(st.add).length) acts.push({ pl: FL.lastFrom, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `débloque ${st.name}, remboursé dès le raid` : `débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
+  acts.sort((a, b) => a.rank - b.rank || (a.pb || 0) - (b.pb || 0));
+  // allocation of the pot
+  const stock = {}; P.forEach(x => { const s = x.c.stockNow || {}; stock[x.p.name] = [s.m || 0, s.c || 0, s.d || 0]; });
+  const prod = [0, 1, 2].map(i => P.reduce((a, x) => a + [x.c.prod.m, x.c.prod.c, x.c.prod.d][i], 0));
+  const pot = [0, 1, 2].map(i => P.reduce((a, x) => a + stock[x.p.name][i], 0));
+  const transfers = {}, now = [], later = []; let tLater = 0;
+  const near = pl => P.filter(x => x.p.name !== pl).map(x => ({ n: x.p.name, h: OG.flight(x.p, byName[pl].p, 7500 * (1 + 0.1 * (res.R.rComb || 0) + (S.collector ? 1 : 0)), (res.server && res.server.speedPeace) || 1).h })).sort((a, b) => a.h - b.h);
+  for (const a of acts) {
+    const ok = [0, 1, 2].every(i => pot[i] >= (a.cost[i] || 0));
+    if (ok) {
+      const own = stock[a.pl], moves = [];
+      [0, 1, 2].forEach(i => { let need = Math.max(0, (a.cost[i] || 0) - own[i]); own[i] = Math.max(0, own[i] - (a.cost[i] || 0));
+        for (const s of near(a.pl)) { if (need <= 0) break; const take = Math.min(need, stock[s.n][i]); if (take <= 0) continue;
+          stock[s.n][i] -= take; need -= take; moves.push({ from: s.n, i, n: take, h: s.h });
+          const k = s.n + '→' + a.pl; (transfers[k] = transfers[k] || { from: s.n, to: a.pl, r: [0, 0, 0], h: s.h })[i] = undefined; transfers[k].r[i] += take; } });
+      [0, 1, 2].forEach(i => pot[i] -= (a.cost[i] || 0)); a.moves = moves; now.push(a);
+    } else {
+      const wait = Math.max(...[0, 1, 2].map(i => (a.cost[i] || 0) > pot[i] ? ((a.cost[i] || 0) - pot[i]) / Math.max(prod[i], 1) : 0));
+      tLater = Math.max(tLater, wait); a.eta = wait; later.push(a); [0, 1, 2].forEach(i => pot[i] = Math.max(0, pot[i] - (a.cost[i] || 0)));
+    }
+  }
+  const busy = new Set(now.map(a => a.pl)), idle = P.filter(x => !busy.has(x.p.name) && msu(stock[x.p.name]) > 2e5).map(x => x.p.name);
+  return { now, later: later.slice(0, 8), transfers: Object.values(transfers), idle, stock };
+}
+function globalPlanHtml(res, S, dz){
+  let g; try { g = globalPlan(res, S, dz); } catch (e) { return ''; }
+  if (!g.now.length && !g.later.length) return '';
+  const f = OG.fmt, cst = c => [[c[0], 'M'], [c[1], 'C'], [c[2], 'D']].filter(x => x[0] > 0).map(x => f(x[0]) + ' ' + x[1]).join(' · ');
+  const tag = q => ({ build: 'bâtiment', yard: 'chantier', yard2: 'chantier', lab: 'recherche' })[q];
+  const line = (a, i, eta) => `<li style="margin-bottom:7px"><b>${esc(a.pl)}</b> <span class="note" style="font-size:11px">(${tag(a.q)})</span> : ${esc(a.what)} <span class="note">· ${cst(a.cost)}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)}${a.moves && a.moves.length ? ` · avec ${a.moves.map(m => `${f(m.n)} ${'MCD'[m.i]} de ${esc(m.from)}`).join(', ')}` : a.moves ? ' · financé sur place' : ''}${eta != null ? ` · ressources réunies dans ${fmtDur(eta)}` : ''}</span></li>`;
+  const capLC = 25000 * (1 + 0.05 * (res.R.rHyper || 0) + (S.collector ? 0.25 : 0));
+  const tr = g.transfers.filter(t => t.r.some(n => n > 0)).map(t => { const tot = t.r[0] + t.r[1] + t.r[2];
+    return `<li>${esc(t.from)} → <b>${esc(t.to)}</b> : ${cst(t.r)} · ${Math.ceil(tot / capLC)} GT, ${fmtDur(t.h)} de vol</li>`; }).join('');
+  return `<div class="panel" style="margin-top:14px"><h2>Plan global de l'empire</h2>
+    <p class="note" style="margin:6px 0 10px">Toutes tes planètes forment un seul pot de ressources. Les actions sont classées : urgences, puis défense quand une planète n'est pas dissuasive, puis ce qui se rembourse le plus vite (mines, énergie, recherche, flotte). Une planète peut n'avoir rien à construire : son stock sert alors ailleurs.</p>
+    ${g.now.length ? `<h3 style="margin:8px 0 6px;font-size:14px">À lancer maintenant</h3><ol style="margin:0;padding-left:20px">${g.now.map((a, i) => line(a, i)).join('')}</ol>` : ''}
+    ${tr ? `<h3 style="margin:12px 0 6px;font-size:14px">Transports à faire d'abord</h3><ul style="margin:0;padding-left:20px;line-height:1.6">${tr}</ul>` : ''}
+    ${g.later.length ? `<h3 style="margin:12px 0 6px;font-size:14px">Ensuite</h3><ol style="margin:0;padding-left:20px">${g.later.map((a, i) => line(a, i, a.eta)).join('')}</ol>` : ''}
+    ${g.idle.length ? `<p class="note" style="margin:10px 0 0">Rien de rentable à construire maintenant sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes « Ensuite » ou envoie-le vers les planètes ci-dessus.</p>` : ''}
+    <p class="note" style="margin:10px 0 0;font-size:12px">Bâtiments et recherches de forme de vie : pas encore pris en compte dans ce classement.</p></div>`;
+}
 function defenseFor(text, S){
   let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
   const key = ['d3', h, S.threat, S.defShare, S.ratioC, S.ratioD].join('|');
@@ -1323,6 +1390,7 @@ async function renderFleet(force){
   if (haveEP < probes) extra.push({ what: `${probes - haveEP} sonde${probes - haveEP > 1 ? 's' : ''} d'espionnage`, why: `pour sonder avec ${probes} sondes comme indiqué dans Cibles`, k: 'EP', n: probes - haveEP });
   const total = Object.assign({}, E); extra.forEach(x => total[x.k] = (total[x.k] || 0) + x.n);
   const res3 = u => Object.entries(u).reduce((a, [k, n]) => [a[0] + n * CB.U[k][1], a[1] + n * CB.U[k][2], a[2] + n * CB.U[k][3]], [0, 0, 0]);
+  FL.lastFrom = p.name; FL.lastSteps = steps.map(s => Object.assign({}, s, { cost3: res3(s.add) }));
   const hours = u => Object.entries(u).reduce((a, [k, n]) => a + n * flShipH(k, p, S), 0);
   const ftxt = u => Object.entries(u).filter(([, n]) => n > 0).map(([k, n]) => `<b>${n}</b> ${esc(unitName(k, n))}`).join(', ');
   const gainOk = ok.reduce((a, x) => a + Math.max(0, x.e.gain), 0), gainNew = steps.reduce((a, s) => a + s.gain, 0);

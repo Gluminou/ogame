@@ -1,10 +1,8 @@
 {
-  "v": "202611290014",
-  "version": "1.12.0",
+  "v": "202611290018",
+  "version": "1.13.0",
   "date": "2026-11-29",
   "notes": [
-    "Défense : objectif de dissuasion, la planète doit être nettement moins tentante qu'une planète sans défense (le meilleur raid y rapporte moins de 40 % du butin), et non imprenable",
-    "Défense : budget plafonné à ce qu'un raid prendrait et à une part de la production du jour (25 % par défaut, réglable) ; au-delà, une étape de défense à construire, le reste aux prochains exports",
-    "Défense : menace par défaut ramenée à 1 fois ta flotte"
+    "Planètes : plan global de l'empire, toutes les planètes forment un seul pot de ressources ; urgences, défense, mines et énergie, recherche et flotte classées ensemble, avec les transports à faire et les planètes qui n'ont rien de rentable à construire"
   ]
 }

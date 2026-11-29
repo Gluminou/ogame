@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.13.0",
+    "date": "2026-11-29",
+    "notes": [
+      "Planètes : plan global de l'empire, toutes les planètes forment un seul pot de ressources ; urgences, défense, mines et énergie, recherche et flotte classées ensemble, avec les transports à faire et les planètes qui n'ont rien de rentable à construire"
+    ]
+  },
+  {
     "version": "1.12.0",
     "date": "2026-11-29",
     "notes": [
