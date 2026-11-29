@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.16.3",
+    "date": "2026-11-29",
+    "notes": [
+      "Flotte et Empire : un renfort de quelques vaisseaux (moins de 1 % de ta flotte) n'est plus proposé à la construction ; la cible est notée « ta flotte suffit presque déjà »",
+      "Empire : la planète passe en tête de la deuxième ligne, deux lignes par construction"
+    ]
+  },
+  {
     "version": "1.16.2",
     "date": "2026-11-29",
     "notes": [

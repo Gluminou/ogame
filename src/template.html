@@ -385,7 +385,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.16.2";
+const APP_RELEASE="1.16.3";
 const APP_DATE="2026-11-29";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -504,7 +504,7 @@ function run(){
   $('gplan').innerHTML = '';
   // the Fleet tab's first step feeds the Empire ranking: work it out in the background once per export
   if (FL.bgFor !== (res.exportedAt || 0) && location.hash !== '#flotte' && !TG.busy && !FL.busy) { tgCacheLoad(); const k = JSON.parse(store.get('og_fleet_steps') || 'null');
-    if ((!k || k.exp !== (res.exportedAt || 0)) && Object.keys(TG.cache || {}).length) { FL.bgFor = res.exportedAt || 0; setTimeout(() => { try { renderFleet(); } catch (e) {} }, 1500); } }
+    if ((!k || k.v !== 2 || k.exp !== (res.exportedAt || 0)) && Object.keys(TG.cache || {}).length) { FL.bgFor = res.exportedAt || 0; setTimeout(() => { try { renderFleet(); } catch (e) {} }, 1500); } }
   $('empOut').innerHTML = empireHtml(res, S, dz); $('empStamp').innerHTML = $('dataStamp2').innerHTML;
   renderVue(res);
   renderPlan(res);
@@ -734,8 +734,8 @@ function globalPlan(res, S, dz){
   if (host) { const list = (res.research || []).filter(r => r.cost).slice(0, 6); const r = list.filter(r => r.payback).sort((a, b) => a.payback - b.payback)[0] || list[0];
     if (r) cands.push({ pl: host, what: r.title, cost: r.cost, rank: 2, pb: r.payback || 24 * 20, why: r.payback ? `recherche : remboursée en ${fmtDur(r.payback)}` : 'recherche : ' + lc1((r.why || '').split('. ')[0]), q: 'lab' }); }
   try { let steps = FL.lastSteps, from = FL.lastFrom;
-    if (!steps) { const k = JSON.parse(store.get('og_fleet_steps') || 'null'); if (k) { steps = k.steps; from = k.from; } }
-    const st = steps && steps[0]; FL.lastFrom = from; if (st && Object.keys(st.add).length) cands.push({ pl: FL.lastFrom, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `flotte : débloque ${st.name}, remboursé dès le raid` : `flotte : débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
+    if (!steps) { const k = JSON.parse(store.get('og_fleet_steps') || 'null'); if (k && k.v === 2) { steps = k.steps; from = k.from; } }
+    const st = steps && steps.find(s => s.add && Object.keys(s.add).length); FL.lastFrom = from; if (st && Object.keys(st.add).length) cands.push({ pl: FL.lastFrom, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `flotte : débloque ${st.name}, remboursé dès le raid` : `flotte : débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
   // one step per queue: the most urgent, then the fastest payback
   const better = (a, b) => a.rank - b.rank || (a.pb || 0) - (b.pb || 0);
   const best = {}; cands.forEach(a => { const k = a.pl + '|' + (a.q === 'yard2' ? 'yard' : a.q); if (!best[k] || better(a, best[k]) < 0) best[k] = a; });
@@ -784,7 +784,7 @@ function empireHtml(res, S, dz){
     : `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 0">Aucun pour l'instant : chaque planète finance ses constructions.${g.idle.length ? ` Rien de rentable à lancer sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes suivantes.` : ''}</p></div>`;
   const rows = g.acts.map((a, i) => `<div style="display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;padding:9px 0 9px 8px;border-top:1px solid var(--line);border-left:3px solid ${CAT[catOf(a)][1]}">
       <div class="note" style="font-weight:700">${i + 1}</div>
-      <div><div style="font-size:15px;font-weight:700;color:var(--acc);margin-bottom:2px">${esc(a.pl)}</div>${chip(catOf(a))} <b>${esc(a.what)}</b><br><span class="note" style="font-size:12.5px">${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · ${esc(a.pl)} reçoit des ressources de ${a.moves.map(m => esc(m.from)).join(', ')}` : ''}</span></div>
+      <div>${chip(catOf(a))} <b>${esc(a.what)}</b><br><b style="font-size:14px;color:var(--acc)">${esc(a.pl)}</b> <span class="note" style="font-size:12.5px">· ${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · ${esc(a.pl)} reçoit des ressources de ${a.moves.map(m => esc(m.from)).join(', ')}` : ''}</span></div>
       <div style="text-align:right;white-space:nowrap;font-size:12.5px">${a.now ? '<b class="ok">maintenant</b>' : `<span class="warnc">dans ${fmtDur(a.eta)}</span>`}</div></div>`).join('');
   return mv + `<div class="panel"><h2>Constructions, de la plus urgente à la moins urgente</h2>
     <p class="note" style="margin:6px 0 8px">Une étape par file : bâtiments, formes de vie, recherche de forme de vie et chantier spatial de chaque planète, plus le laboratoire. Urgences d'abord, puis défense, puis ce qui se rembourse le plus vite, toutes catégories mélangées. Chaque file avance en parallèle : l'ordre décide seulement à quoi va ton stock en premier quand il ne suffit pas pour tout. Ton stock total est un seul pot : « maintenant » si le pot couvre l'étape (avec les transports ci-dessus), sinon le temps pour réunir les ressources.</p>
@@ -1460,6 +1460,10 @@ async function renderFleet(force){
     for (const o of left) { const add = {}; Object.entries(o.id.build).forEach(([k, n]) => { const d = n - (E[k] || 0); if (d > 0) add[k] = d; });
       const mc = costOf(add), score = mc / o.id.gain, lim = o.id.oneShot ? 1 : 3; if (score <= lim && (!best || score / lim < best.score / best.lim)) best = { o, add, mc, score, lim }; }
     if (!best) break;
+    const fleetVal = costOf(avail);
+    if (best.mc < Math.max(1e5, 0.01 * fleetVal)) { // a handful of ships: this target is already within reach, not worth a build
+      steps.push({ name: best.o.x.e.r.player, coords: best.o.x.e.r.coords, add: {}, mc: 0, gain: best.o.id.gain, raids: 0, win: best.o.id.win, id: best.o.id, oneShot: best.o.id.oneShot, near: true });
+      left = left.filter(o => o !== best.o); continue; }
     steps.push({ name: best.o.x.e.r.player, coords: best.o.x.e.r.coords, add: best.add, mc: best.mc, gain: best.o.id.gain, raids: Math.max(1, Math.ceil(best.score)), win: best.o.id.win, id: best.o.id, oneShot: best.o.id.oneShot });
     Object.entries(best.add).forEach(([k, n]) => E[k] = (E[k] || 0) + n); left = left.filter(o => o !== best.o);
     // targets whose reinforcement is already covered come for free
@@ -1475,7 +1479,7 @@ async function renderFleet(force){
   const res3 = u => Object.entries(u).reduce((a, [k, n]) => [a[0] + n * CB.U[k][1], a[1] + n * CB.U[k][2], a[2] + n * CB.U[k][3]], [0, 0, 0]);
   FL.lastFrom = p.name; FL.lastSteps = steps.map(s => Object.assign({}, s, { cost3: res3(s.add), id: undefined }));
   // kept for the Empire tab, which shows the first step without the Fleet tab being opened
-  const prevSteps = store.get('og_fleet_steps'), nowSteps = JSON.stringify({ exp: res.exportedAt || 0, from: p.name, steps: FL.lastSteps });
+  const prevSteps = store.get('og_fleet_steps'), nowSteps = JSON.stringify({ v: 2, exp: res.exportedAt || 0, from: p.name, steps: FL.lastSteps });
   if (prevSteps !== nowSteps) { store.set('og_fleet_steps', nowSteps); if (location.hash === '#empire') setTimeout(run, 0); }
   const hours = u => Object.entries(u).reduce((a, [k, n]) => a + n * flShipH(k, p, S), 0);
   const ftxt = u => Object.entries(u).filter(([, n]) => n > 0).map(([k, n]) => `<b>${n}</b> ${esc(unitName(k, n))}`).join(', ');
@@ -1483,7 +1487,7 @@ async function renderFleet(force){
   const c3 = res3(total), hT = hours(total);
   const intro = `<div class="panel"><h2>Où tu en es</h2><p style="margin:6px 0 0">Depuis <b>${esc(p.name)}</b>, ta flotte passe <b>${ok.length}</b> cible${ok.length > 1 ? 's' : ''} sur ${tgs.length} (gain ${f(gainOk)} pour une tournée de raids).${steps.length ? ` Avec les renforts ci-dessous : <b>${ok.length + steps.length}</b> cibles, <b class="ok">+${f(gainNew)}</b> de plus par tournée.` : ''}</p>
     <p class="note" style="margin:6px 0 0">Calculé sur ${tgs.length} rapport${tgs.length > 1 ? 's' : ''} de l'onglet Cibles${missing ? ` (${missing} autre${missing > 1 ? 's' : ''} à resonder ou en attente)` : ''}. Plus tu as de rapports récents, plus ce conseil est fiable.</p></div>`;
-  const stepsHtml = steps.length ? `<div class="panel"><h2>À construire, dans l'ordre</h2><ol style="margin:8px 0 0;padding-left:20px;line-height:1.55">${steps.map(s => `<li style="margin-bottom:8px">${Object.keys(s.add).length ? `${ftxt(s.add)} <span class="note">(${(([m, c, d]) => [[m, 'métal'], [c, 'cristal'], [d, 'deut']].filter(x => x[0] > 0).map(x => f(x[0]) + ' ' + x[1]).join(', '))(res3(s.add))}, ${fmtDur(hours(s.add))} au chantier)</span>` : '<span class="ok">Rien de plus</span>'} : débloque <b>${esc(s.name || '?')}</b> <span class="note">[${esc(s.coords)}]</span>, ${s.oneShot ? `<b class="ok">+${f(s.gain)}</b> en une fois, sa flotte détruite (victoire ${Math.round(s.win * 100)} %)${s.mc ? ', remboursé dès ce raid' : ''}` : `<b class="ok">+${f(s.gain)}</b> par raid (victoire ${Math.round(s.win * 100)} %)${s.raids ? `, remboursé en ${s.raids} raid${s.raids > 1 ? 's' : ''}` : ''}`}.${flAlts(s.id)}</li>`).join('')}</ol></div>`
+  const stepsHtml = steps.length ? `<div class="panel"><h2>À construire, dans l'ordre</h2><ol style="margin:8px 0 0;padding-left:20px;line-height:1.55">${steps.map(s => `<li style="margin-bottom:8px">${s.near ? '<span class="ok">Ta flotte suffit presque déjà</span> (quelques vaisseaux de plus dans la simulation)' : Object.keys(s.add).length ? `${ftxt(s.add)} <span class="note">(${(([m, c, d]) => [[m, 'métal'], [c, 'cristal'], [d, 'deut']].filter(x => x[0] > 0).map(x => f(x[0]) + ' ' + x[1]).join(', '))(res3(s.add))}, ${fmtDur(hours(s.add))} au chantier)</span>` : '<span class="ok">Rien de plus</span>'} : débloque <b>${esc(s.name || '?')}</b> <span class="note">[${esc(s.coords)}]</span>, ${s.oneShot ? `<b class="ok">+${f(s.gain)}</b> en une fois, sa flotte détruite (victoire ${Math.round(s.win * 100)} %)${s.mc ? ', remboursé dès ce raid' : ''}` : `<b class="ok">+${f(s.gain)}</b> par raid (victoire ${Math.round(s.win * 100)} %)${s.raids ? `, remboursé en ${s.raids} raid${s.raids > 1 ? 's' : ''}` : ''}`}.${flAlts(s.id)}</li>`).join('')}</ol></div>`
     : `<div class="panel note">${ko.length ? 'Aucun renfort ne se rembourse assez vite (en 3 raids, ou dès le premier contre une flotte) sur les cibles que tu ne passes pas encore.' : 'Ta flotte passe déjà toutes tes cibles.'}</div>`;
   const done = new Set(steps.map(s => s.coords)), out30 = ko.filter(x => !done.has(x.e.r.coords));
   const skipHtml = out30.length ? `<div class="panel note">Pas rentables à débloquer pour l'instant (renfort non remboursé en 3 raids, ou en un seul raid pour une cible qui a surtout une flotte, ou aucun vaisseau que tu sais construire ne passe) : ${out30.map(x => `${esc(x.e.r.player || '?')} [${esc(x.e.r.coords)}]`).join(', ')}.</div>` : '';
