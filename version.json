@@ -1,9 +1,8 @@
 {
-  "v": "202611290041",
-  "version": "1.15.0",
+  "v": "202611290052",
+  "version": "1.15.1",
   "date": "2026-11-29",
   "notes": [
-    "Empire : l'étape de flotte est calculée en arrière-plan à chaque nouvel export, plus besoin d'ouvrir l'onglet Flotte",
-    "Formes de vie : niveau de chaque race lu par le favori (à réinstaller), +0,1 % de bonus par niveau sur les recherches de forme de vie de ses planètes ; réglable à la main dans l'onglet Export"
+    "Empire : code couleur par type de construction (urgence, ressources, installation, défense, flotte, recherche, forme de vie, recherche de forme de vie), avec légende"
   ]
 }

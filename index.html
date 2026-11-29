@@ -1421,9 +1421,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.15.0";
+const APP_RELEASE="1.15.1";
 const APP_DATE="2026-11-29";
-const APP_VERSION="202611290041"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202611290052"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1802,17 +1802,23 @@ function empireHtml(res, S, dz){
   let g; try { g = globalPlan(res, S, dz); } catch (e) { return `<div class="panel note">Plan indisponible : ${esc(e.message)}</div>`; }
   const f = OG.fmt, cst = c => [[c[0], 'M'], [c[1], 'C'], [c[2], 'D']].filter(x => x[0] > 0).map(x => f(x[0]) + ' ' + x[1]).join(' · ');
   const Q = { build: 'Bâtiment', lfb: 'Forme de vie', lfr: 'Recherche FdV', yard: 'Chantier', yard2: 'Chantier', lab: 'Recherche' };
+  // colour code by kind of construction
+  const CAT = { urgent: ['Urgence', '#ef4444'], res: ['Ressources', '#22c55e'], infra: ['Installation', '#94a3b8'], def: ['Défense', '#f59e0b'], fleet: ['Flotte', '#a855f7'],
+    research: ['Recherche', '#3b82f6'], lfb: ['Forme de vie', '#14b8a6'], lfr: ['Recherche FdV', '#ec4899'] };
+  const catOf = a => a.q === 'yard' ? 'def' : a.q === 'yard2' ? 'fleet' : a.q === 'lab' ? 'research' : a.q === 'lfb' ? 'lfb' : a.q === 'lfr' ? 'lfr' : a.rank < 1 ? 'urgent' : /^installation/.test(a.why) ? 'infra' : 'res';
+  const chip = k => `<span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:${CAT[k][1]}22;color:${CAT[k][1]};border:1px solid ${CAT[k][1]}66">${CAT[k][0]}</span>`;
   const capLC = 25000 * (1 + 0.05 * (res.R.rHyper || 0) + (S.collector ? 0.25 : 0));
   const mv = g.transfers.length ? `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 8px">À envoyer d'abord, pour lancer les constructions marquées « maintenant ».</p>
     <ul style="margin:0;padding-left:20px;line-height:1.7">${g.transfers.map(t => `<li>${esc(t.from)} → <b>${esc(t.to)}</b> : ${cst(t.r)} · ${Math.ceil((t.r[0] + t.r[1] + t.r[2]) / capLC)} GT, ${fmtDur(t.h)} de vol</li>`).join('')}</ul>
     ${g.idle.length ? `<p class="note" style="margin:8px 0 0">Rien de rentable à lancer maintenant sur ${g.idle.map(esc).join(', ')} : leur stock servira aux étapes suivantes.</p>` : ''}</div>`
     : `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 0">Aucun pour l'instant : chaque planète finance ses constructions.${g.idle.length ? ` Rien de rentable à lancer sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes suivantes.` : ''}</p></div>`;
-  const rows = g.acts.map((a, i) => `<div style="display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;padding:9px 0;border-top:1px solid var(--line)">
+  const rows = g.acts.map((a, i) => `<div style="display:grid;grid-template-columns:28px 1fr auto;gap:4px 10px;padding:9px 0 9px 8px;border-top:1px solid var(--line);border-left:3px solid ${CAT[catOf(a)][1]}">
       <div class="note" style="font-weight:700">${i + 1}</div>
-      <div><b>${esc(a.what)}</b> <span class="note" style="font-size:12px">· ${esc(a.pl)} · ${Q[a.q]}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · avec ${a.moves.map(m => `${f(m.n)} ${'MCD'[m.i]} de ${esc(m.from)}`).join(', ')}` : ''}</span></div>
+      <div>${chip(catOf(a))} <b>${esc(a.what)}</b> <span class="note" style="font-size:12px">· ${esc(a.pl)}</span><br><span class="note" style="font-size:12.5px">${esc(a.why)} · ${cst(a.cost)}${a.moves && a.moves.length ? ` · avec ${a.moves.map(m => `${f(m.n)} ${'MCD'[m.i]} de ${esc(m.from)}`).join(', ')}` : ''}</span></div>
       <div style="text-align:right;white-space:nowrap;font-size:12.5px">${a.now ? '<b class="ok">maintenant</b>' : `<span class="warnc">dans ${fmtDur(a.eta)}</span>`}</div></div>`).join('');
   return mv + `<div class="panel"><h2>Constructions, de la plus urgente à la moins urgente</h2>
-    <p class="note" style="margin:6px 0 8px">Une étape par file : bâtiments, formes de vie, recherche de forme de vie et chantier spatial de chaque planète, plus le laboratoire. Urgences d'abord, puis défense, puis ce qui se rembourse le plus vite. Ton stock total est un seul pot : « maintenant » si le pot couvre l'étape (avec les transports ci-dessus), sinon le temps pour réunir les ressources.</p>
+    <p class="note" style="margin:6px 0 8px">Une étape par file : bâtiments, formes de vie, recherche de forme de vie et chantier spatial de chaque planète, plus le laboratoire. Urgences d'abord, puis défense, puis ce qui se rembourse le plus vite, toutes catégories mélangées. Chaque file avance en parallèle : l'ordre décide seulement à quoi va ton stock en premier quand il ne suffit pas pour tout. Ton stock total est un seul pot : « maintenant » si le pot couvre l'étape (avec les transports ci-dessus), sinon le temps pour réunir les ressources.</p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px">${Object.keys(CAT).filter(k => g.acts.some(a => catOf(a) === k)).map(chip).join('')}</div>
     ${rows || '<p class="note">Rien à construire.</p>'}
     <p class="note" style="margin:10px 0 0;font-size:12px">Formes de vie : bâtiments de production (Fusion à haute énergie, Extraction par fusion, Fusion magmatique, Raffinerie, Synthétiseur) avec leurs prérequis, et recherches de production (Extracteurs à haute performance, Sondage acoustique, Pompage à haute énergie), dont le bonus vaut pour toutes tes planètes. Les étapes qui demandent plus de population ne sont pas proposées. ${(() => { const lv = res.lfLevels || {}, ks = Object.keys(lv);
       return ks.length ? `Niveaux de race comptés : ${ks.map(k => ({ humans: 'Humains', rocktal: "Rock'tal", mechas: 'Mécas', kaelesh: 'Kaelesh' })[k] + ' ' + lv[k]).join(', ')} (+0,1 % de bonus par niveau sur les recherches de forme de vie des planètes de cette race).` : 'Niveaux de race inconnus : refais l\'export avec le favori à jour, ou renseigne-les dans les réglages (onglet Export).'; })()}</p></div>`;

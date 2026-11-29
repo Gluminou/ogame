@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.15.1",
+    "date": "2026-11-29",
+    "notes": [
+      "Empire : code couleur par type de construction (urgence, ressources, installation, défense, flotte, recherche, forme de vie, recherche de forme de vie), avec légende"
+    ]
+  },
+  {
     "version": "1.15.0",
     "date": "2026-11-29",
     "notes": [
