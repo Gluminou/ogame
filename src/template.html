@@ -385,8 +385,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.16.4";
-const APP_DATE="2026-11-29";
+const APP_RELEASE="1.16.5";
+const APP_DATE="2026-11-30";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
 const TEMPLATE = `Planete: NomDeLaPlanete
@@ -1051,7 +1051,8 @@ function runSim(){
 // text for a fodder suggestion (CB.fodderPlan)
 function fodderText(fp){
   const f = OG.fmt; if (!fp || fp.none) return '';
-  const src = fp.toBuild && fp.fromSpare ? ` (${fp.fromSpare} déjà sur la planète, ${fp.toBuild} à construire pour ${f(fp.buildCost)})` : fp.toBuild ? ` (à construire : ${f(fp.buildCost)})` : ' (déjà sur la planète)';
+  // "on the planet" = left there, beyond the ships already in the fleet
+  const src = fp.toBuild && fp.fromSpare ? ` (${fp.fromSpare} encore à quai sur la planète en plus de ta flotte, ${fp.toBuild} à construire pour ${f(fp.buildCost)})` : fp.toBuild ? ` (à construire : ${f(fp.buildCost)})` : ' (encore à quai sur la planète, rien à construire)';
   return `Ajoute <b>${fp.m} chasseurs légers</b>${src} : tes pertes passent de ${f(fp.before)} à <b>${f(fp.after)}</b> par raid${fp.toBuild ? `, construction remboursée en ${fp.raids} raid${fp.raids > 1 ? 's' : ''}` : ''}.`;
 }
 function spareLF(units){ const p = (CS.parsed || { planets: [] }).planets[+$('aPlanet').value]; return p ? Math.max(0, (p.b[SHIPKEY.LF] || 0) - (units.LF || 0)) : 0; }

@@ -268,16 +268,18 @@ const CB = (() => {
     const run = u => { const s = simulate({ units: u, tech: att.tech }, def, Object.assign({}, opts, { runs: cfg.runs || 60, rnd: mulberry(4242) })); return { win: s.A / s.n, loss: val(s.costA), st: s }; };
     const base = run(att.units); if (base.loss < 1) return null;
     const ships = Object.entries(att.units).reduce((a, [k, n]) => a + (k === 'LF' ? 0 : n), 0) || 1;
-    let best = null;
-    for (const f of [0.25, 0.5, 1, 2, 4, 8]) {
-      const m = Math.max(5, Math.round(ships * f)); const u = Object.assign({}, att.units); u.LF = (u.LF || 0) + m;
+    const spare = cfg.spare || 0, lfCost = val([U.LF[1], U.LF[2], U.LF[3]]), tried = [];
+    const ms = new Set([0.25, 0.5, 1, 2, 4, 8].map(f => Math.max(5, Math.round(ships * f)))); if (spare >= 5) ms.add(spare);
+    for (const m of ms) { const u = Object.assign({}, att.units); u.LF = (u.LF || 0) + m;
       const r = run(u); if (r.win < base.win - 0.02) continue;
-      if (!best || r.loss < best.loss) best = Object.assign(r, { m });
-    }
-    if (!best || best.loss > base.loss * 0.85 || base.loss - best.loss < 1e4) return { none: true, base };
-    const fromSpare = Math.min(best.m, cfg.spare || 0), toBuild = best.m - fromSpare;
-    const buildCost = toBuild * val([U.LF[1], U.LF[2], U.LF[3]]); const saving = base.loss - best.loss;
-    return { m: best.m, fromSpare, toBuild, buildCost, before: base.loss, after: best.loss, saving, raids: toBuild ? Math.ceil(buildCost / saving) : 0, win: best.win };
+      const toBuild = Math.max(0, m - spare), saving = base.loss - r.loss;
+      tried.push(Object.assign(r, { m, toBuild, saving, raids: toBuild ? Math.ceil(toBuild * lfCost / Math.max(saving, 1)) : 0 })); }
+    // worth it: losses cut by 15 % at least, and anything to build pays back within 10 raids
+    const ok = tried.filter(r => r.loss <= base.loss * 0.85 && r.saving >= 1e4 && r.raids <= 10);
+    const best = ok.sort((a, b) => a.loss - b.loss)[0];
+    if (!best) return { none: true, base };
+    const fromSpare = Math.min(best.m, spare), toBuild = best.m - fromSpare;
+    return { m: best.m, fromSpare, toBuild, buildCost: toBuild * lfCost, before: base.loss, after: best.loss, saving: best.saving, raids: best.raids, win: best.win };
   }
 
   // ---------- defence planner: enough defence that raiding the planet no longer pays for an attacker of your level ----------
