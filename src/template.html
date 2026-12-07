@@ -195,6 +195,16 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
       </div>
       <div class="row" style="margin-top:8px"><button class="ghost" id="flRedo">Recalculer</button></div>
     </div>
+    <div class="panel" id="fsPanel">
+      <h2>Fleetsave</h2>
+      <p class="note" style="margin:6px 0 10px">Une flotte en vol ne peut pas être attaquée. Pars de ta lune si tu en as une : la phalange ne voit ni les lunes ni les champs de débris. Emporte tes ressources dans la soute.</p>
+      <div class="settings">
+        <label>Départ<select id="fsFrom"></select></label>
+        <label>Absence (heures)<input type="number" id="fsH" min="1" max="72" step="0.5" value="8"></label>
+        <label>Mission<select id="fsMis"><option value="harvest">Recyclage d'un champ de débris (recycleurs requis)</option><option value="deploy">Stationnement vers ta planète la plus proche, puis rappel</option></select></label>
+      </div>
+      <div id="fsOut" style="margin-top:10px"></div>
+    </div>
     <div id="flOut"></div>
   </section>
   <section id="view-expe" class="hidden">
@@ -385,8 +395,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.16.5";
-const APP_DATE="2026-11-30";
+const APP_RELEASE="1.17.0";
+const APP_DATE="2026-12-07";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
 const TEMPLATE = `Planete: NomDeLaPlanete
@@ -551,6 +561,29 @@ function calLine(c){
   const dev = ks.filter(k => Math.abs(cal[k] - 1) > 0.02).map(k => `${{ m: 'M', c: 'C', d: 'D' }[k]} ${cal[k] > 1 ? '+' : ''}${Math.round((cal[k] - 1) * c.modelBon[k] * 100)} %`);
   return `<span class="ok" title="Production lue dans le jeu">✓ calé sur le jeu</span>${dev.length ? `<span class="warnc" title="Écart entre le jeu et les bonus connus (objets, recherches de formes de vie, événements…)">bonus non identifiés : ${esc(dev.join(' · '))}</span>` : ''}`;
 }
+// ---------- moons ----------
+// Phalanx range: level² − 1 systems around the moon (same galaxy). Lunar base: +3 fields per level. Jump gate: needs a second moon.
+const phalanxRange = l => l > 0 ? l * l - 1 : 0;
+function moonBlock(m, S){
+  const f = OG.fmt, b = m.b, st = m.stock || {};
+  const ships = CB.ATTACK_SHIPS.filter(k => b[SHIPKEY[k]] > 0).map(k => `${f(b[SHIPKEY[k]])} ${unitName(k, b[SHIPKEY[k]])}`);
+  const defs = Object.entries(DEFKEY).filter(([, s]) => b[s] > 0).map(([k, s]) => `${f(b[s])} ${unitName(k, b[s])}`);
+  const fleetV = CB.ATTACK_SHIPS.reduce((a, k) => a + (b[SHIPKEY[k]] || 0) * (CB.U[k][1] + CB.U[k][2] + CB.U[k][3]), 0);
+  const stock = (st.m || 0) + (st.c || 0) + (st.d || 0);
+  const ph = b.phalanx || 0, rng = phalanxRange(ph), [g, s] = (m.coords || '0:0').split(':').map(Number);
+  let inRange = '';
+  if (ph) { try { tgCacheLoad(); const tgs = TG.list.map(tg => (TG.cache[tg.key + tg.at] || {}).e).filter(e => e && e.r && e.r.coords).filter(e => { const [g2, s2] = e.r.coords.split(':').map(Number); return g2 === g && Math.abs(s2 - s) <= rng; });
+    inRange = tgs.length ? ` · ${tgs.length} de tes cibles à portée (${tgs.slice(0, 4).map(e => esc(e.r.player || '?')).join(', ')}${tgs.length > 4 ? '…' : ''}) : tu vois leurs flottes partir et rentrer.` : ' · Aucune de tes cibles à portée.'; } catch (e) {} }
+  const warn = fleetV > 0 || stock > 0 ? `<div class="warnc" style="font-size:12px;margin-top:4px">${fleetV > 0 ? `${f(fleetV)} de flotte stationnée` : ''}${fleetV > 0 && stock > 0 ? ' et ' : ''}${stock > 0 ? `${f(stock)} de ressources` : ''} sur la lune : à l'abri de la phalange, pas des sondes. Avant de te déconnecter, fais partir la flotte (avec ses ressources) en fleetsave depuis la lune.</div>` : '';
+  return `<div style="margin:0 14px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(148,163,184,.06)">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>🌙 ${esc(m.moonName || 'Lune')}</b><span class="note" style="font-size:12px">[${esc(m.coords || '?')}]</span></div>
+    <div class="note" style="font-size:12.5px;margin-top:4px;line-height:1.55">
+      Base lunaire <b>${b.moonBase || 0}</b> · Phalange <b>${ph}</b>${ph ? ` (portée ${rng} système${rng > 1 ? 's' : ''} : ${g}:${Math.max(1, s - rng)} à ${g}:${Math.min(499, s + rng)})` : ''} · Porte de saut <b>${b.jumpGate || 0}</b>${b.robots ? ` · Robots ${b.robots}` : ''}${b.shipyard ? ` · Chantier ${b.shipyard}` : ''}<br>
+      ${ships.length ? `Flotte : ${ships.join(', ')}` : 'Aucune flotte sur la lune'}${defs.length ? ` · Défense : ${defs.join(', ')}` : ''}${stock ? ` · Stock : ${esc(OG.fmtCost([st.m || 0, st.c || 0, st.d || 0]))}` : ''}${inRange}
+      ${!ph && (b.moonBase || 0) >= 1 ? '<br>Une phalange (base lunaire 1 requise) te montrerait les flottes des joueurs autour de toi, et l\'heure de retour de leurs raids.' : ''}
+      ${(b.jumpGate || 0) === 0 && (CS.parsed && (CS.parsed.moons || []).length >= 2) ? '<br>Avec une porte de saut sur deux lunes, ta flotte passe de l\'une à l\'autre instantanément et sans deutérium.' : ''}
+    </div>${warn}</div>`;
+}
 function planetCard(x, S, DZ){
   const b = x.p.b, c = x.c, f = OG.fmt, recs = x.recs;
   const rock = isRock(b), race = rock ? "Rock'tal" : (b.lfRes ? 'Humains' : 'sans forme de vie');
@@ -570,6 +603,7 @@ function planetCard(x, S, DZ){
     <div class="lvh" style="padding:4px 14px 0">À construire</div>
     <ol class="top3">${top}</ol>
     ${defBlock(DZ && DZ[x.p.name], x)}
+    ${x.p.moon ? moonBlock(x.p.moon, S) : ''}
     ${x.parallel && x.parallel.length ? `<div class="note" style="padding:0 14px 12px;font-size:12px">En parallèle, sur leur propre file : ${x.parallel.slice(0, 3).map(r => esc(r.title)).join(' · ')}</div>` : ''}
   </article>`;
 }
@@ -635,7 +669,8 @@ const makeBG = () => {
       const fns = [tripCost, bestFleet, buildableShips, idealFleet, ipmOption, evalTarget, hiddenWarning, probeAdvice, probesSent].map(f => f.toString()).join('\n');
       const code = document.getElementById('lib').textContent + '\n' + fns +
         `\nconst SHIP_REQ = ${JSON.stringify(SHIP_REQ)}; const SHIPKEY = ${JSON.stringify(SHIPKEY)};
-let UI = {}; const CS = { parsed: null }; const $ = id => UI[id] || {};
+let UI = {}; const CS = { parsed: null };
+ const $ = id => UI[id] || {};
 onmessage = e => { const { id, fn, args, ctx } = e.data; let r, err;
   try { if (ctx) { UI = ctx.ui || {}; CS.parsed = ctx.parsed || null; } r = CB[fn] ? CB[fn](...args) : self[fn](...args); } catch (x) { err = String(x && x.stack || x); }
   postMessage({ id, r, err }); };`;
@@ -735,7 +770,9 @@ function globalPlan(res, S, dz){
     if (r) cands.push({ pl: host, what: r.title, cost: r.cost, rank: 2, pb: r.payback || 24 * 20, why: r.payback ? `recherche : remboursée en ${fmtDur(r.payback)}` : 'recherche : ' + lc1((r.why || '').split('. ')[0]), q: 'lab' }); }
   try { let steps = FL.lastSteps, from = FL.lastFrom;
     if (!steps) { const k = JSON.parse(store.get('og_fleet_steps') || 'null'); if (k && k.v === 2) { steps = k.steps; from = k.from; } }
-    const st = steps && steps.find(s => s.add && Object.keys(s.add).length); FL.lastFrom = from; if (st && Object.keys(st.add).length) cands.push({ pl: FL.lastFrom, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `flotte : débloque ${st.name}, remboursé dès le raid` : `flotte : débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
+    const st = steps && steps.find(s => s.add && Object.keys(s.add).length); FL.lastFrom = from;
+    if (from && !byName[from]) { const m = (res.moons || []).find(m => m.name === from); from = m ? m.planet : P[0].p.name; } /* built on the planet under the moon */
+    if (st && Object.keys(st.add).length) cands.push({ pl: from, what: 'Flotte : ' + Object.entries(st.add).map(([k, n]) => `${n} ${unitName(k, n)}`).join(', '), cost: st.cost3, rank: 2, pb: st.oneShot ? 12 : st.raids * 24, why: st.oneShot ? `flotte : débloque ${st.name}, remboursé dès le raid` : `flotte : débloque ${st.name}, remboursé en ${st.raids} raid${st.raids > 1 ? 's' : ''}`, q: 'yard2' }); } catch (e) {}
   // one step per queue: the most urgent, then the fastest payback
   const better = (a, b) => a.rank - b.rank || (a.pb || 0) - (b.pb || 0);
   const best = {}; cands.forEach(a => { const k = a.pl + '|' + (a.q === 'yard2' ? 'yard' : a.q); if (!best[k] || better(a, best[k]) < 0) best[k] = a; });
@@ -864,15 +901,18 @@ function renderResearch(res){
 
 // ---------- Combat tab ----------
 const CS = { parsed: null };
+// a fleet source: a planet (its index) or a moon ("m" + index in the moons list)
+function srcById(v){ const res = CS.parsed || { planets: [], moons: [] }; v = String(v ?? ''); if (v[0] === 'm') return (res.moons || [])[+v.slice(1)] || null; return res.planets[+v] || null; }
+const srcLabel = p => p ? p.name : '';
 function numInput(id, label, val){ return `<label><span>${esc(label)}</span><input type="number" min="0" id="${id}" value="${val||0}"></label>`; }
 function buildCombatForm(){
   const res = CS.parsed || { planets: [], research: {}, server: {} };
   const R = res.research || {};
   const sel = $('aPlanet'); const prev = sel.value;
-  sel.innerHTML = res.planets.map((p,i) => `<option value="${i}">${esc(p.name)}</option>`).join('') + '<option value="-1">(aucune)</option>';
+  sel.innerHTML = res.planets.map((p,i) => `<option value="${i}">${esc(p.name)}</option>`).join('') + (res.moons || []).map((m, i) => `<option value="m${i}">${esc('Lune de ' + m.planet)}</option>`).join('') + '<option value="-1">(aucune)</option>';
   const withFleet = res.planets.findIndex(p => CB.ATTACK_SHIPS.some(k => (p.b[SHIPKEY[k]]||0) > 0));
   sel.value = prev !== '' && sel.querySelector(`option[value="${prev}"]`) ? prev : String(withFleet);
-  const sig = JSON.stringify([R, res.planets.map(p => CB.ATTACK_SHIPS.map(k => p.b[SHIPKEY[k]]||0))]);
+  const sig = JSON.stringify([R, [...res.planets, ...(res.moons || [])].map(p => CB.ATTACK_SHIPS.map(k => p.b[SHIPKEY[k]]||0))]);
   if (CS.sig !== sig){ CS.sig = sig;
     $('aTech').innerHTML = numInput('aT_weap','Armes',R.rWeap) + numInput('aT_shield','Bouclier',R.rShield) + numInput('aT_armour','Protection',R.rArmour) + numInput('aT_hyper','Hyperespace',R.rHyper);
     fillAttFleet(); }
@@ -890,7 +930,7 @@ function buildCombatForm(){
 }
 const SHIPKEY = { LF:'sLF', HF:'sHF', Cr:'sCr', BS:'sBS', BC:'sBC', Bo:'sBo', De:'sDe', RIP:'sRIP', Re:'sRe', PF:'sPF', SC:'sSC', LC:'sLC', Col:'sCol', Rec:'sRec', EP:'sProbe' };
 function fillAttFleet(){
-  const res = CS.parsed || { planets: [] }; const i = +$('aPlanet').value; const p = res.planets[i];
+  const p = srcById($('aPlanet').value);
   $('aShips').innerHTML = CB.ATTACK_SHIPS.map(k => {
     const have = p ? (p.b[SHIPKEY[k]] || 0) : 0; let v = have;
     if (k === 'EP' || k === 'Col' || k === 'Rec') v = 0; // not sent into battle by default
@@ -900,7 +940,7 @@ function fillAttFleet(){
 }
 // says where the attacking fleet comes from, so a proposed fleet is not taken for the whole fleet
 function attSource(why){
-  const res = CS.parsed || { planets: [] }; const p = res.planets[+$('aPlanet').value];
+  const res = CS.parsed || { planets: [] }; const p = srcById($('aPlanet').value);
   const when = res.exportedAt ? ` (export du ${new Date(res.exportedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})` : '';
   $('aSrc').innerHTML = !p ? '' : why
     ? `<span class="warnc">${why} : seulement les vaisseaux utiles, pas toute ta flotte de ${esc(p.name)}.</span> « Toute la flotte » remet tout ce que tu as${when}.`
@@ -971,7 +1011,7 @@ function bestFleet(avail, def, srcP, coords, R, S, server, minWin, runs, maxEval
 const fleetTxt = u => Object.entries(u).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${CB.U[k][0].replace('Vaisseau de bataille', 'VB').replace('Grand transporteur', 'GT')}`).join(', ');
 function runOptimize(){
   const res = CS.parsed || { planets: [], research: {}, server: {} }; const S = settings();
-  const p = res.planets[+$('aPlanet').value];
+  const p = srcById($('aPlanet').value);
   if (!p){ $('simMsg').textContent = 'Choisis la planète de départ (il faut ton export de planètes).'; return; }
   const avail = {}; CB.ATTACK_SHIPS.forEach(k => avail[k] = p.b[SHIPKEY[k]] || 0);
   const r = CB.parseReport($('report').value);
@@ -1008,7 +1048,7 @@ function runOptimize(){
 // how many missiles to fire and at what, for the report read in the Combat tab (same reckoning as the Targets tab, in the background)
 let IPA = 0;
 async function ipmAdvise(){
-  const box = $('ipmAdvice'); const res = CS.parsed || { planets: [] }; const p = res.planets[+$('aPlanet').value]; const txt = $('report').value;
+  const box = $('ipmAdvice'); const res = CS.parsed || { planets: [] }; const p = srcById($('aPlanet').value); const txt = $('report').value;
   if (!p || !txt.trim()) { box.innerHTML = ''; return; }
   const me = ++IPA; box.innerHTML = '<span class="note">Calcul du nombre de missiles conseillé…</span>';
   const S = settings(), minWin = Math.min(1, Math.max(0.5, val('optWin') / 100));
@@ -1055,7 +1095,7 @@ function fodderText(fp){
   const src = fp.toBuild && fp.fromSpare ? ` (${fp.fromSpare} encore à quai sur la planète en plus de ta flotte, ${fp.toBuild} à construire pour ${f(fp.buildCost)})` : fp.toBuild ? ` (à construire : ${f(fp.buildCost)})` : ' (encore à quai sur la planète, rien à construire)';
   return `Ajoute <b>${fp.m} chasseurs légers</b>${src} : tes pertes passent de ${f(fp.before)} à <b>${f(fp.after)}</b> par raid${fp.toBuild ? `, construction remboursée en ${fp.raids} raid${fp.raids > 1 ? 's' : ''}` : ''}.`;
 }
-function spareLF(units){ const p = (CS.parsed || { planets: [] }).planets[+$('aPlanet').value]; return p ? Math.max(0, (p.b[SHIPKEY.LF] || 0) - (units.LF || 0)) : 0; }
+function spareLF(units){ const p = srcById($('aPlanet').value); return p ? Math.max(0, (p.b[SHIPKEY.LF] || 0) - (units.LF || 0)) : 0; }
 const lcCapOf = opts => 25000 * (1 + 0.05 * opts.hyperA + (opts.attackerCollector ? 0.25 : 0));
 const lcMissing = (st, opts) => Math.ceil(Math.max(0, st.lootAvail[0] + st.lootAvail[1] + st.lootAvail[2] - st.cargo) / lcCapOf(opts));
 function renderSim(st, att, def, opts, lcAdded){
@@ -1081,7 +1121,7 @@ function renderSim(st, att, def, opts, lcAdded){
     tips.push(fp && !fp.none ? { html: `Tu gagnes, mais tu perds en moyenne ${f(msu(st.costA))} de vaisseaux. ${fodderText(fp)} <button class="ghost" id="addFodder" style="margin-top:6px;padding:4px 10px">Ajouter à la flotte</button>` }
       : `Tu gagnes, mais tu perds en moyenne ${f(msu(st.costA))} de vaisseaux. Ajouter des chasseurs légers ne réduirait pas ces pertes ici.`);
   }
-  if (lcAdded) { const pl = (CS.parsed || { planets: [] }).planets[+$('aPlanet').value]; const have = pl ? pl.b[SHIPKEY.LC] || 0 : null, short = have != null ? Math.max(0, (att.units.LC || 0) - have) : 0;
+  if (lcAdded) { const pl = srcById($('aPlanet').value); const have = pl ? pl.b[SHIPKEY.LC] || 0 : null, short = have != null ? Math.max(0, (att.units.LC || 0) - have) : 0;
     tips.push(`${lcAdded} grand${lcAdded > 1 ? 's' : ''} transporteur${lcAdded > 1 ? 's' : ''} ajouté${lcAdded > 1 ? 's' : ''} à ta flotte pour emporter tout le butin (${f(lootWant)}).${short ? ` Il t'en manque ${short} sur ${pl.name}.` : ''}`); }
   else if (lcNeeded > 0 && pa >= 60) tips.push(`Ta soute ne suffit pas pour tout le butin : il faudrait ${lcNeeded} grand${lcNeeded>1?'s':''} transporteur${lcNeeded>1?'s':''} de plus.`);
   if (debrisTot > 0) tips.push(`Envoie ${Math.ceil(debrisTot/recCap)} recycleur${Math.ceil(debrisTot/recCap)>1?'s':''} pour récupérer le champ de débris (${f(recCap)} chacun).`);
@@ -1144,7 +1184,8 @@ function tgAdd(text){
 }
 function tgSources(){
   const res = CS.parsed || { planets: [] };
-  return res.planets.map((p, i) => ({ i, p, val: CB.ATTACK_SHIPS.reduce((a, k) => a + (p.b[SHIPKEY[k]] || 0) * (CB.U[k][1] + CB.U[k][2]), 0) })).filter(x => x.val > 0).sort((a, b) => b.val - a.val);
+  const val = p => CB.ATTACK_SHIPS.reduce((a, k) => a + (p.b[SHIPKEY[k]] || 0) * (CB.U[k][1] + CB.U[k][2]), 0);
+  return [...res.planets.map((p, i) => ({ i, p, val: val(p) })), ...(res.moons || []).map((m, i) => ({ i: 'm' + i, p: srcById('m' + i), val: val(m) }))].filter(x => x.val > 0).sort((a, b) => b.val - a.val);
 }
 // ships you can build now: shipyard (best of your planets) and research requirements
 const SHIP_REQ = { LF: { sy: 1, rComb: 1 }, HF: { sy: 3, rArmour: 2, rImp: 2 }, Cr: { sy: 5, rImp: 4, rIon: 2 }, BS: { sy: 7, rHD: 4 }, BC: { sy: 8, rHyper: 5, rLaser: 12, rHD: 5 }, Bo: { sy: 8, rImp: 6, rPlasma: 5 }, De: { sy: 9, rHD: 6, rHyper: 5 }, Re: { sy: 10, rHyper: 6, rHD: 7, rShield: 6 }, RIP: { sy: 12, rHD: 7, rHyper: 6, rGrav: 1 } };
@@ -1307,7 +1348,7 @@ function renderTargets(){
   if (!$('tgOut')) return;
   const res = CS.parsed; const S = settings();
   const srcs = tgSources(); const sel = $('tgFrom'); const prev = sel.value;
-  sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(x.p.name)}</option>`).join('') || '<option value="">(aucune flotte)</option>';
+  sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(srcLabel(x.p))}</option>`).join('') || '<option value="">(aucune flotte)</option>';
   if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
   if (!TG.list.length){ $('tgOut').innerHTML = '<div class="panel note">Aucune cible pour l\'instant.</div>'; return; }
   if (!res || !srcs.length){ $('tgOut').innerHTML = '<div class="panel note">Colle d\'abord ton export de planètes (onglet Export) pour connaître ta flotte.</div>'; return; }
@@ -1418,11 +1459,47 @@ function flAlts(id){
   const no = (id.noWin || []).map(nm);
   return `<div class="note" style="font-size:12px;margin-top:2px">${alts.length ? `Autres options : ${alts.join(' ; ')}.` : ''}${no.length ? ` Ne gagnent pas pour un coût raisonnable : ${no.join(', ')}.` : ''}${id.loss != null ? ` Option retenue : coût ${f(id.cost)}, pertes ${f(id.loss)}${id.oneShot ? '' : ' par raid'}.` : ''}</div>`;
 }
+// fleetsave: speed and destination so that the fleet is back just after you are; fuel; what the hold can take along
+function renderFleetsave(){
+  const out = $('fsOut'), sel = $('fsFrom'); if (!out || !sel) return;
+  const res = CS.parsed; if (!res) { out.innerHTML = ''; return; }
+  const S = settings(), R = res.research || {}, f = OG.fmt, fsp = (res.server && res.server.speedPeace) || 1;
+  const all = [...(res.moons || []).map((m, i) => ({ v: 'm' + i, p: m })), ...res.planets.map((p, i) => ({ v: String(i), p }))].filter(x => CB.ATTACK_SHIPS.some(k => x.p.b[SHIPKEY[k]] > 0));
+  const prev = sel.value; sel.innerHTML = all.map(x => `<option value="${x.v}">${esc(x.p.name)}</option>`).join('') || '<option value="">(aucune flotte)</option>';
+  if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
+  const p = srcById(sel.value); if (!p) { out.innerHTML = '<p class="note">Aucune flotte à mettre à l\'abri.</p>'; return; }
+  const units = {}; CB.ATTACK_SHIPS.forEach(k => { if (p.b[SHIPKEY[k]] > 0) units[k] = p.b[SHIPKEY[k]]; });
+  const H = Math.max(1, +$('fsH').value || 8), mis = $('fsMis').value;
+  if (mis === 'harvest' && !units.Rec) { out.innerHTML = `<p class="warnc">Pas de recycleur ${p.isMoon ? 'sur la lune' : 'sur cette planète'} : la mission recyclage est impossible. Envoie quelques recycleurs avec la flotte, ou choisis le stationnement.</p>`; return; }
+  const v = Math.min(...Object.keys(units).map(k => CB.shipSpeed(k, R, S.collector)));
+  const [g, s, pos] = (p.coords || '1:1:1').split(':').map(Number);
+  const trip = (d, pct) => { // same formula as the flight times (checked in game), slower at lower speed
+    const h1 = (10 + 3500 * Math.sqrt(10 * d / v)) / fsp / 3600 * (100 / pct);
+    const fuel = Math.round(1 + Object.entries(units).reduce((a, [k, n]) => a + n * (CB.FUEL[k] || 0), 0) * d / 35000 * (pct / 100 + 1) ** 2);
+    return { h: 2 * h1, fuel: 2 * fuel }; };
+  // destinations: a debris field in the same system, then a few systems away; or your nearest planet for a deployment
+  let dests;
+  if (mis === 'harvest') dests = [{ lab: 'champ de débris du même système', d: 1005 }, ...[1, 3, 10, 30].map(n => ({ lab: `champ de débris à ${n} système${n > 1 ? 's' : ''}`, d: 2700 + 95 * n }))];
+  else dests = res.planets.filter(q => q.coords && q.name !== (p.isMoon ? '' : p.name)).map(q => { const [g2, s2, p2] = q.coords.split(':').map(Number);
+      const d = g2 !== g ? 20000 * Math.abs(g2 - g) : s2 !== s ? 2700 + 95 * Math.abs(s2 - s) : p2 !== pos ? 1000 + 5 * Math.abs(p2 - pos) : 5; return { lab: `stationnement vers ${q.name}, rappel à mi-chemin`, d }; }).sort((a, b) => a.d - b.d).slice(0, 4);
+  const rows = [];
+  dests.forEach(o => { let best = null; for (let pct = 100; pct >= 10; pct -= 10) { const tr = trip(o.d, pct); if (tr.h >= H) { best = Object.assign(tr, { pct }); break; } }
+    if (!best) { const tr = trip(o.d, 10); best = Object.assign(tr, { pct: 10, short: true }); } rows.push(Object.assign({}, o, best)); });
+  const ok = rows.filter(r => !r.short).sort((a, b) => a.fuel - b.fuel);
+  const cap = CB.cargoOf ? CB.cargoOf(units, R, S) : Object.entries(units).reduce((a, [k, n]) => a + n * ((CB.U[k][6] || 0) * (1 + 0.05 * (R.rHyper || 0) + (S.collector && (k === 'LC' || k === 'SC') ? 0.25 : 0))), 0);
+  const st = p.stock || {}, stock = (st.m || 0) + (st.c || 0) + (st.d || 0);
+  const back = r => { const d = new Date(Date.now() + r.h * 3600e3); return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  out.innerHTML = `<div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">Destination</th><th>Vitesse</th><th>Retour dans</th><th>Retour à</th><th>Deutérium</th></tr></thead><tbody>
+    ${rows.map(r => `<tr${ok[0] === r ? ' style="background:rgba(34,197,94,.10)"' : ''}><td style="text-align:left">${esc(r.lab)}${ok[0] === r ? ' <b class="ok">conseillé</b>' : ''}</td><td>${r.pct} %</td><td class="${r.short ? 'warnc' : ''}">${fmtDur(r.h)}${r.short ? ' (trop court)' : ''}</td><td>${back(r)}</td><td>${f(r.fuel)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note" style="margin:8px 0 0;font-size:12.5px">Flotte de ${esc(p.name)} : ${Object.entries(units).map(([k, n]) => `${f(n)} ${esc(unitName(k, n))}`).join(', ')}. Soute : ${f(cap)}${stock ? `, pour ${f(stock)} de ressources sur place${cap >= stock ? ' : tout tient, emporte-les.' : ' : charge en priorité le deutérium et le cristal.'}` : '.'}
+    ${mis === 'deploy' ? ' Rappelle la flotte à la moitié du trajet affiché : elle rentre au point de départ. Un stationnement vers une planète reste visible si sa cible est observée à la phalange : pars de la lune si tu peux.' : ' Le retour se fait sur ton point de départ ; choisis un champ de débris réel dans la vue galaxie, à la distance indiquée.'} Varie l'heure et la destination d'un soir à l'autre.</p>`;
+}
 async function renderFleet(force){
+  try { renderFleetsave(); } catch (e) { $('fsOut').innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
   const out = $('flOut'); if (!out) return;
   const res = CS.parsed, S = settings(), f = OG.fmt;
   const srcs = tgSources(); const sel = $('flFrom'); const prev = sel.value;
-  sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(x.p.name)}</option>`).join('') || '<option value="">(aucune flotte)</option>';
+  sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(srcLabel(x.p))}</option>`).join('') || '<option value="">(aucune flotte)</option>';
   if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev; else if ($('tgFrom').value && sel.querySelector(`option[value="${$('tgFrom').value}"]`)) sel.value = $('tgFrom').value;
   if (!res || !srcs.length) { out.innerHTML = '<div class="panel note">Colle d\'abord ton export (onglet Export) pour connaître ta flotte.</div>'; return; }
   const src = srcs.find(x => String(x.i) === sel.value) || srcs[0], p = src.p, R = res.research || {};
@@ -1510,7 +1587,7 @@ function renderExpe(){
   if (!$('exTop1').value && sv.top1) $('exTop1').value = sv.top1;
   const top1 = +$('exTop1').value || 0;
   const srcs = tgSources(); const sel = $('exFrom'); const prev = sel.value;
-  sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(x.p.name)}</option>`).join('') || '<option value="">(aucune flotte)</option>';
+  sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(srcLabel(x.p))}</option>`).join('') || '<option value="">(aucune flotte)</option>';
   if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
   const src = srcs.find(x => String(x.i) === sel.value) || srcs[0];
   if (!top1){ $('exOut').innerHTML = '<div class="panel note">Indique les points du top 1 de ton univers (classement du jeu), ou utilise le nouveau favori qui les lit tout seul.</div>'; return; }
@@ -1914,6 +1991,7 @@ function init(){
   try { const pv = localStorage.getItem('og_probes'); if (pv) $('tgProbes').value = pv; } catch(e){}
   $('tgProbes').addEventListener('change', () => store.set('og_probes', String(probesSent())));
   ['tgFrom','tgMinWin','tgDebris','tgProbes'].forEach(id => $(id).addEventListener('change', renderTargets));
+  ['fsFrom', 'fsH', 'fsMis'].forEach(id => $(id).addEventListener(id === 'fsH' ? 'input' : 'change', renderFleetsave));
   $('flFrom').addEventListener('change', () => renderFleet()); $('flAge').addEventListener('change', () => { store.set('og_flage', $('flAge').value); renderFleet(); }); { const a = store.get('og_flage'); if (a != null) $('flAge').value = a; } $('flRedo').onclick = () => renderFleet(true);
   ['exTop1','exFrom','exMult','exSlots'].forEach(id => $(id).addEventListener('change', () => { store.set('og_exp', JSON.stringify({ top1: $('exTop1').value, mult: $('exMult').value, slots: $('exSlots').value })); renderExpe(); }));
   loadExp();

@@ -1,9 +1,11 @@
 {
-  "v": "202611300346",
-  "version": "1.16.5",
-  "date": "2026-11-30",
+  "v": "202612070749",
+  "version": "1.17.0",
+  "date": "2026-12-07",
   "notes": [
-    "Combat : la chair à canon n'est plus conseillée si sa construction met plus de 10 raids à se rembourser ; les chasseurs légers restés à quai sont essayés en premier",
-    "Combat : « encore à quai sur la planète » au lieu de « déjà sur la planète », pour les vaisseaux pas encore dans ta flotte"
+    "Lunes : le favori lit maintenant la lune de chaque planète (stock, base lunaire, phalange, porte de saut, flotte et défense stationnées) ; à réinstaller",
+    "Planètes : un encadré par lune, avec la portée de la phalange et tes cibles à portée, et une alerte quand flotte ou ressources y restent stationnées",
+    "Combat, Cibles, Flotte : une lune peut être le point de départ de la flotte",
+    "Flotte : calculateur de fleetsave (départ de la lune ou d'une planète, durée d'absence, recyclage d'un champ de débris ou stationnement rappelé) avec vitesse, heure de retour, deutérium et ressources à emporter"
   ]
 }

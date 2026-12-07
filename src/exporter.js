@@ -15,7 +15,7 @@
     111: 'Technologie protection des vaisseaux spatiaux',
     204: 'Chasseur leger', 205: 'Chasseur lourd', 206: 'Croiseur', 207: 'Vaisseau de bataille', 215: 'Traqueur', 211: 'Bombardier', 213: 'Destructeur',
     214: 'Etoile de la mort', 218: 'Faucheur', 219: 'Eclaireur', 202: 'Petit transporteur', 203: 'Grand transporteur', 208: 'Vaisseau de colonisation',
-    209: 'Recycleur', 210: "Sonde d'espionnage",
+    209: 'Recycleur', 210: "Sonde d'espionnage", 41: 'Base lunaire', 42: 'Phalange de capteur', 43: 'Porte de saut spatial',
     401: 'Lanceur de missiles', 402: 'Artillerie laser legere', 403: 'Artillerie laser lourde', 404: 'Canon de Gauss', 405: 'Artillerie a Ions',
     406: 'Lanceur de plasma', 407: 'Petit bouclier', 408: 'Grand bouclier', 502: "Missile d'interception", 503: 'Missile interplanetaire',
     11101: 'Secteur residentiel', 11102: 'Ferme Biospherique', 11103: 'Centre de recherche', 11104: 'Academie des sciences', 11105: 'Centre de neurocalibrage',
@@ -46,7 +46,11 @@
       const coords = (el.querySelector('.planet-koords')?.textContent || '').replace(/[\[\]\s]/g, '');
       const title = el.querySelector('a.planetlink')?.getAttribute('title') || el.querySelector('a.planetlink')?.getAttribute('data-tooltip-title') || '';
       const tm = title.replace(/<[^>]+>/g, ' ').match(/(-?\d+)\s*°C\s*\S*\s*(-?\d+)\s*°C/);
-      return { id, name, coords, tmax: tm ? +tm[2] : null };
+      // its moon, if any: the moon link carries the moon's own id
+      const ml = el.querySelector('a.moonlink'); const mid = ml ? ((ml.getAttribute('href') || '').match(/cp=(\d+)/) || [])[1] : null;
+      const mt = ml ? (ml.getAttribute('data-tooltip-title') || ml.getAttribute('title') || ml.querySelector('img')?.getAttribute('alt') || '').replace(/<[^>]+>/g, ' ') : '';
+      const mname = mt ? (mt.split('[')[0].trim() || 'Lune') : null;
+      return { id, name, coords, tmax: tm ? +tm[2] : null, moon: mid ? { id: mid, name: mname } : null };
     }).filter(p => p.id);
     if (!planets.length) throw new Error("Liste des planètes introuvable. Lance l'export depuis une page du jeu (Vue d'ensemble par exemple).");
 
@@ -117,6 +121,15 @@
       s.push('', 'Ressources', block(all, [...RES, 212, 217]), '', 'Forme de vie', others(lfb, []), '', 'Recherche Forme de vie:', others(lfr, []),
         '', 'Installations', others(fac, []), '', 'Defense:', others(def, []), '', 'Flotte:', others(shp, [212, 217]), '');
       parts.push(s.join('\n'));
+      if (p.moon) { // the moon: stock, facilities (lunar base, phalanx, jump gate), fleet and defence parked there
+        msg(`Lecture de la lune de ${p.name}…`);
+        const ms = await read('supplies', p.moon.id), mf = await read('facilities', p.moon.id), mh = await read('shipyard', p.moon.id), md = await read('defenses', p.moon.id);
+        const mst = ms.__stock || {}; delete ms.__stock;
+        const t = [`Lune: ${p.moon.name}`, `Coordonnees: ${p.coords}`];
+        if (Object.keys(mst).length) t.push('', 'Stock:', ['m', 'c', 'd'].filter(k => mst[k] != null).map(k => `${({ m: 'Metal', c: 'Cristal', d: 'Deuterium' })[k]}: ${mst[k]}`).join('\n'));
+        t.push('', 'Ressources', block(ms, [22, 23, 24]), '', 'Installations', others(mf, []), '', 'Defense:', others(md, []), '', 'Flotte:', others(mh, [212, 217]), '');
+        parts.push(t.join('\n'));
+      }
     }
     msg('Lecture des recherches…');
     // read on the planet with the best research lab (a new colony without one may show the page differently), and check the result
