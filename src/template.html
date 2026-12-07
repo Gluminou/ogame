@@ -395,7 +395,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.17.1";
+const APP_RELEASE="1.17.2";
 const APP_DATE="2026-12-07";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -456,7 +456,27 @@ Vitesse de développement : x1
 Vitesse de recherche : x1`;
 
 const $ = id => document.getElementById(id);
-const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
+// Local caches only (not synced): dropped first when the browser's storage is full.
+const LS_CACHES = ['og_tg_cache2', 'og_fleet_cache', 'og_tg_cache', 'og_defense'];
+const store = { get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k,v){
+  try { localStorage.setItem(k,v); return true; } catch(e){}
+  if (LS_CACHES.includes(k)) return false;
+  try { LS_CACHES.forEach(c => localStorage.removeItem(c)); localStorage.setItem(k,v); return true; } catch(e){ storeFull(); return false; } } };
+// The storage is shared by every app at gluminou.github.io: when it is full, nothing new can be kept on this device.
+function storeFull(){
+  if (document.getElementById('lsFull')) return;
+  const by = {}; let tot = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), n = (localStorage.getItem(k) || '').length + k.length; tot += n;
+    const g = /^gsync\.state\./.test(k) ? 'synchro ' + k.slice(12) : k.startsWith('og_') ? 'OGame' : k.split(/[._:-]/)[0]; by[g] = (by[g] || 0) + n; } } catch(e){}
+  const mb = n => (n * 2 / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => String(k).replace(/[<>&]/g, '') + ' ' + mb(n)).join(', ');
+  const d = document.createElement('div'); d.id = 'lsFull'; d.className = 'warnc';
+  d.style.cssText = 'position:sticky;top:0;z-index:50;margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#3a1416';
+  d.innerHTML = `<b>Stockage du navigateur plein sur cet appareil.</b> L'app ne peut plus y enregistrer tes données (rapports, historique, export) ; les autres appareils et le dépôt privé les gardent. Ce stockage est partagé par toutes tes apps gluminou.github.io : ${mb(tot)} utilisés (${top}). Ouvre une app qui prend beaucoup de place et déconnecte-la de la synchro sur cet appareil si tu ne t'en sers pas ici, puis recharge cette page.`;
+  document.body.prepend(d);
+}
+// A sync cannot write what arrives when the storage is full, and says nothing: test once that there is room for the reports.
+setTimeout(() => { const k = 'og_space_test'; try { localStorage.setItem(k, 'x'.repeat(1100000)); } catch(e){ storeFull(); } try { localStorage.removeItem(k); } catch(e){} }, 4000);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const TAGS = { urgent:'Urgent', important:'Important', eco:'Production', infra:'Infrastructure', lf:'Formes de vie', def:'Défense', res:'Recherche' };
 
@@ -1450,7 +1470,7 @@ function renderTargets(){
 // as long as it pays back within 3 raids (1 against a target that is mostly a fleet). Plus the large cargos missing for the loot and the probes.
 const FL = { cache: null, busy: false };
 function flCacheLoad(){ if (!FL.cache) { try { FL.cache = JSON.parse(store.get('og_fleet_cache') || '{}') || {}; } catch (e) { FL.cache = {}; } } }
-function flCacheSave(){ const keep = {}; TG.list.forEach(tg => { const k = tg.key + tg.at; if (FL.cache[k]) keep[k] = FL.cache[k]; }); FL.cache = keep; try { localStorage.setItem('og_fleet_cache', JSON.stringify(keep)); } catch (e) {} }
+function flCacheSave(){ const keep = {}; TG.list.forEach(tg => { const k = tg.key + tg.at; if (FL.cache[k]) keep[k] = FL.cache[k]; }); FL.cache = keep; store.set('og_fleet_cache', JSON.stringify(keep)); }
 function flShipH(k, p, S){ const c = CB.U[k]; return (c[1] + c[2]) / (2500 * (1 + (p.b.shipyard || 0)) * 2 ** (p.b.nanite || 0)) / (S.speed || 1); }
 // the options set aside for a step, with why
 function flAlts(id){

@@ -1,9 +1,8 @@
 {
-  "v": "202612071400",
-  "version": "1.17.1",
+  "v": "202612071409",
+  "version": "1.17.2",
   "date": "2026-12-07",
   "notes": [
-    "Synchro : une donnée disparue de l'appareil sans que l'app l'ait supprimée (stockage vidé par le navigateur ou une autre page) est reprise des autres appareils au lieu d'être effacée partout",
-    "Une zone d'export vide n'est plus enregistrée : elle ne peut plus remplacer l'export des autres appareils"
+    "Stockage plein : les caches locaux sont libérés d'abord, puis un bandeau prévient et montre ce qui prend la place"
   ]
 }
