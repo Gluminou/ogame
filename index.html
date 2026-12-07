@@ -1437,9 +1437,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.17.0";
+const APP_RELEASE="1.17.1";
 const APP_DATE="2026-12-07";
-const APP_VERSION="202612070749"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612071400"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1522,8 +1522,9 @@ function run(){
   const text = $('data').value;
   try { CS.rates = OG.autoRates(OG.parse(text)); } catch(e){ CS.rates = null; }
   const S = settings();
-  if (text !== store.get('og_data_v4')) store.set('og_data_time', String(Date.now()));
-  store.set('og_data_v4', text); store.set('og_settings_v2', JSON.stringify(Object.assign({}, S, { ratioC: +$('rc').value || 1.5, ratioD: +$('rd').value || 3, surplus: undefined })));
+  // an empty box is never saved: it would replace the export kept on the other devices
+  if (text.trim()) { if (text !== store.get('og_data_v4')) store.set('og_data_time', String(Date.now())); store.set('og_data_v4', text); }
+  store.set('og_settings_v2', JSON.stringify(Object.assign({}, S, { ratioC: +$('rc').value || 1.5, ratioD: +$('rd').value || 3, surplus: undefined })));
   { const a = CS.rates, on = $('autoRates').checked; $('rc').disabled = $('rd').disabled = on && !!a;
     const fh = h => h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' j';
     $('ratesNote').innerHTML = !on ? 'Taux saisis à la main.' : a ? `Taux utilisés : 1 cristal = <b>${String(a.ratioC).replace('.', ',')}</b> métal, 1 deutérium = <b>${String(a.ratioD).replace('.', ',')}</b> métal. Ton stock représente ${fh(a.hours.m)} de production de métal, ${fh(a.hours.c)} de cristal et ${fh(a.hours.d)} de deutérium : ce qui est rare vaut plus.${a.surplus.d ? ' Deutérium en surplus : pas de nouveau réservoir conseillé.' : ''}${a.surplus.c ? ' Cristal en surplus : pas de nouveau hangar de cristal conseillé.' : ''}` : 'Taux automatiques : il faut un export avec les stocks et les productions (dernière version du favori).'; }

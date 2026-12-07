@@ -1,11 +1,9 @@
 {
-  "v": "202612070749",
-  "version": "1.17.0",
+  "v": "202612071400",
+  "version": "1.17.1",
   "date": "2026-12-07",
   "notes": [
-    "Lunes : le favori lit maintenant la lune de chaque planète (stock, base lunaire, phalange, porte de saut, flotte et défense stationnées) ; à réinstaller",
-    "Planètes : un encadré par lune, avec la portée de la phalange et tes cibles à portée, et une alerte quand flotte ou ressources y restent stationnées",
-    "Combat, Cibles, Flotte : une lune peut être le point de départ de la flotte",
-    "Flotte : calculateur de fleetsave (départ de la lune ou d'une planète, durée d'absence, recyclage d'un champ de débris ou stationnement rappelé) avec vitesse, heure de retour, deutérium et ressources à emporter"
+    "Synchro : une donnée disparue de l'appareil sans que l'app l'ait supprimée (stockage vidé par le navigateur ou une autre page) est reprise des autres appareils au lieu d'être effacée partout",
+    "Une zone d'export vide n'est plus enregistrée : elle ne peut plus remplacer l'export des autres appareils"
   ]
 }
