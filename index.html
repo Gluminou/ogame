@@ -1437,9 +1437,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.17.4";
+const APP_RELEASE="1.17.5";
 const APP_DATE="2026-12-08";
-const APP_VERSION="202612080021"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612080303"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2699,9 +2699,11 @@ function renderExpe(){
 // ---------- History tab ----------
 const HI = { list: [] };
 function hiLoad(){ HI.loaded = true; try { HI.list = JSON.parse(store.get('og_hist') || '[]'); } catch(e){ HI.list = []; }
-  const roles = HI.list.map(e => e.role || '').join();
-  HI.list = HI.list.map(e => { if (e.kind === 'raid' && e.text) { try { const r = hiParse(e.text); if (r) { r.id = e.id; if (e.added) r.added = e.added; return r; } } catch(x){} } return e; });
-  if (HI.list.map(e => e.role || '').join() !== roles) hiSave(); } // attacks read as raids before: store them as attacks
+  const before = JSON.stringify(HI.list);
+  HI.list = HI.list.map(e => { if (e.kind === 'raid' && e.text) { try { const r = hiParse(e.text); if (r) { r.id = e.id; if (e.added) r.added = e.added; if (e.at) r.at = e.at; return r; } } catch(x){} } return e; });
+  if (JSON.stringify(HI.list) !== before) hiSave(); } // a report read better by a newer version is stored as such
+// amounts with the resource spelled out: "1,45 M métal · 933k cristal" (a bare "M" after "1,45 M" reads twice)
+function hiRes(o){ return [['m', 'métal'], ['c', 'cristal'], ['d', 'deut']].filter(([k]) => o && o[k]).map(([k, w]) => OG.fmt(o[k]) + ' ' + w).join(' · '); }
 function hiSave(){ store.set('og_hist', JSON.stringify(HI.list)); }
 const hiNorm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function hiHash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h >>> 0); }
@@ -2719,21 +2721,36 @@ function hiSplit(text){
 // details of a combat report copied from the game: both sides, units sent / lost, repaired defences, rounds, honour
 // a unit line glues "lost" and "left" ("-67481": 67 lost, 481 left). When the export can't tell, try every split
 // and keep the one whose losses give the debris field the report shows (ships lost x 40 % of their metal and crystal).
+// every way to cut "<lost><left>" into two numbers written the game's way (dots every 3 digits, no leading zero)
+function hiCuts(raw){ const ok = t => /^(0|[1-9]\d{0,2}(\.\d{3})*)$/.test(t), n = t => +t.replace(/\./g, ''), c = [];
+  if (ok(raw)) c.push([0, n(raw)]);
+  for (let i = 1; i < raw.length; i++) { const a = raw.slice(0, i), b = raw.slice(i); if (ok(a) && ok(b)) c.push([n(a), n(b)]); }
+  return c; }
 function hiResolve(sides, debris, rate){
-  const amb = []; sides.forEach(u => Object.entries(u).forEach(([k, v]) => { if (v.raw != null) {
-    const c = []; for (let i = 1; i < v.raw.length; i++) { const r = v.raw.slice(i); if (r.length > 1 && r[0] === '0') continue; c.push([+v.raw.slice(0, i), +r]); }
-    c.push([0, +v.raw]); amb.push({ u, k, c }); } }));
+  const amb = []; sides.forEach((u, side) => Object.entries(u).forEach(([k, v]) => { if (v.raw != null) { const c = v.c || hiCuts(v.raw), g = c.filter(x => x[1] === 0);
+    amb.push({ u, k, side, c, cg: v.gone && g.length ? g : c, known: v.known, gone: v.gone, ship: CB.SHIPS.includes(k) }); } }));
   if (!amb.length) return;
   const fixed = [0, 0]; sides.forEach(u => Object.entries(u).forEach(([k, v]) => { if (v.lost && CB.SHIPS.includes(k)) { fixed[0] += v.lost * CB.U[k][1]; fixed[1] += v.lost * CB.U[k][2]; } }));
-  const target = (debris.m || 0) + (debris.c || 0) > 0 ? debris : null;
-  let best = null, n = amb.reduce((a, x) => a * x.c.length, 1); if (n > 20000) n = 0;
-  if (target && n) for (let idx = 0; idx < n; idx++) { let r = idx, m = fixed[0], c = fixed[1]; const pick = amb.map(x => { const j = r % x.c.length; r = Math.floor(r / x.c.length); const [lo] = x.c[j];
-      if (CB.SHIPS.includes(x.k)) { m += lo * CB.U[x.k][1]; c += lo * CB.U[x.k][2]; } return j; });
-    const err = Math.abs(m * rate - target.m) + Math.abs(c * rate - target.c); if (!best || err < best.err) best = { err, pick }; }
-  amb.forEach((x, i) => { let j = best ? best.pick[i] : -1;
-    if (j < 0) { // no debris to check: the largest loss that stays below what is left
-      j = x.c.length - 1; x.c.forEach(([lo, le], q) => { if (lo <= le && lo > x.c[j][0]) j = q; }); }
-    const [lo, le] = x.c[j]; x.u[x.k] = { sent: lo + le, lost: lo }; });
+  // only ships leave debris: try every cut of the ambiguous ships and keep the one that gives the debris field of the report.
+  // The beaten side most likely lost everything, but a fight that lasts all the rounds (a draw) leaves some on both.
+  const sh = amb.filter(x => x.ship), target = (debris.m || 0) + (debris.c || 0) > 0 ? debris : null;
+  const tol = 2000; // the report rounds amounts over 1 M to the thousand
+  // every reachable total (metal, crystal) once, the beaten side's "nothing left" tried first
+  let best = null;
+  if (target && sh.length) { const lim = [(target.m + tol) / rate, (target.c + tol) / rate];
+    let st = new Map([['', { m: fixed[0], c: fixed[1], pick: [] }]]);
+    for (const x of sh) { const order = [...x.cg, ...x.c.filter(z => !x.cg.includes(z))], nx = new Map(), um = CB.U[x.k][1], uc = CB.U[x.k][2];
+      for (const v of st.values()) for (const z of order) { const m = v.m + z[0] * um, c = v.c + z[0] * uc; if (m > lim[0] || c > lim[1]) continue;
+        const key = m + ',' + c; if (!nx.has(key)) nx.set(key, { m, c, pick: v.pick.concat([z]) }); }
+      st = nx; if (st.size > 300000) { st = null; break; } }
+    if (st) for (const v of st.values()) { const err = Math.abs(v.m * rate - target.m) + Math.abs(v.c * rate - target.c); if (!best || err < best.err) best = { err, pick: v.pick }; }
+  }
+  amb.forEach(x => { const q = sh.indexOf(x); let cut = best && q >= 0 ? best.pick[q] : null;
+    if (!cut && x.gone && x.cg !== x.c) cut = x.cg[x.cg.length - 1]; // the beaten side: nothing left
+    if (!cut && x.known != null) cut = x.c.find(([lo, le]) => le === x.known || lo + le === x.known); // what the export says you have
+    if (!cut) { // nothing to check against: the largest loss that stays below what is left, else none
+      cut = x.c.find(([lo]) => lo === 0) || x.c[0]; x.c.forEach(z => { if (z[0] <= z[1] && z[0] > cut[0]) cut = z; }); }
+    x.u[x.k] = { sent: cut[0] + cut[1], lost: cut[0] }; });
 }
 function hiItemDef(e, S, del, msu){
   const f = OG.fmt, d = e.detail || {}, uv = U => Object.entries(U || {}).reduce((a, [k, q]) => a + q * msu({ m: CB.U[k][1], c: CB.U[k][2], d: CB.U[k][3] }), 0);
@@ -2746,7 +2763,7 @@ function hiItemDef(e, S, del, msu){
       <div><b>Date :</b> ${esc(hiWhen(e.at))}</div>
       <div><b>Attaquant :</b> ${esc(d.att && d.att.player || '?')}, depuis ${esc(d.att && d.att.planet || '?')} [${esc(d.att && d.att.coords || '?')}]${d.att && d.att.cls ? ', classe ' + esc(d.att.cls) : ''}${d.rounds ? ` · ${d.rounds} round${d.rounds > 1 ? 's' : ''}` : ''}</div>
       <div><b>Issue :</b> ${e.won ? '<b class="ok">tu as repoussé l\'attaque</b>' : '<b class="red">l\'attaquant a gagné</b>'}</div>
-      <div><b>Ressources volées :</b> ${esc(OG.fmtCost([e.loot.m, e.loot.c, e.loot.d]) || '0')} · <b>Débris sur ta planète :</b> ${esc(OG.fmtCost([e.debris.m, e.debris.c, e.debris.d]) || '0')}${d.recyclers ? ` (${d.recyclers} recycleur${d.recyclers > 1 ? 's' : ''})` : ''}</div>
+      <div><b>Ressources volées :</b> ${esc(hiRes(e.loot) || '0')} · <b>Débris sur ta planète :</b> ${esc(hiRes(e.debris) || '0')}${d.recyclers ? ` (${d.recyclers} recycleur${d.recyclers > 1 ? 's' : ''})` : ''}</div>
       <div><b>Tes pertes :</b> ${f(lossMsu)} <span class="note">(vaisseaux, défenses non réparées)</span> · <b>Bilan :</b> <b class="${net >= 0 ? 'ok' : 'red'}">${net >= 0 ? '+' : ''}${f(net)}</b> <span class="note">(débris recyclés − vol − pertes, équiv. métal)</span></div>
       ${d.att && d.att.tech && d.att.tech.weap != null ? `<div class="note">Lui : armes ${d.att.tech.weap} %, boucliers ${d.att.tech.shield} %, coques ${d.att.tech.armour} %</div>` : ''}
       ${tbl('Sa flotte', d.att && d.att.units, false)}${tbl('Ton camp', d.def && d.def.units, true)}
@@ -2764,14 +2781,15 @@ function hiDetail(msg, won, debris, role){
   const techs = (from, to) => { const l = L.slice(from, to).find(x => /armes/.test(N(x))) || ''; const p = (l.match(/(\d+)\s*%/g) || []).map(x => parseInt(x)); return { weap: p[0], shield: p[1], armour: p[2] }; };
   const cls = (from, to) => { const l = L.slice(from, to).find(x => /^classe\s*:/.test(N(x))); return l ? l.replace(/^classe\s*:\s*/i, '') : ''; };
   // each unit line: "<name>-<lost><left>"; known = how many you have now (export), to split the digits
-  const units = (from, to, known, allGone) => { const out = {};
+  // each unit line: "<name>-<lost><left>", both numbers written as the game writes them ("1.760"): only the cuts
+  // that leave two well-written numbers are possible ("4121.760" is 412 lost, 1.760 left)
+  const units = (from, to, known, allGone, minLost) => { const out = {};
     L.slice(from, to).forEach(line => { const m = line.match(/^(.+?)-([\d.]*)$/); if (!m) return; const k = findU(m[1]); if (!k) return;
-      const dg = m[2].replace(/\./g, ''); let lost = null, left = null;
-      if (dg === '') { lost = 0; left = 0; }
-      else if (allGone && /0$/.test(dg)) { lost = +dg.slice(0, -1) || 0; left = 0; }
-      else if (known && known[k] != null) for (let i = 0; i < dg.length && lost == null; i++) { const a = +(dg.slice(0, i) || 0), b = +dg.slice(i); if (b === known[k]) { lost = a; left = b; } else if (a + b === known[k]) { lost = a; left = b; } }
-      if (lost == null) { if (dg.length <= 2 && !known) { lost = 0; left = +dg; } else { out[k] = { raw: dg }; return; } }
-      out[k] = { sent: lost + left, lost }; });
+      const raw = m[2]; if (raw === '') { out[k] = { sent: 0, lost: 0 }; return; }
+      let c = hiCuts(raw); if (!c.length) c = [[0, +raw.replace(/\./g, '')]];
+      if (minLost && minLost[k]) { const f = c.filter(z => z[0] >= minLost[k]); if (f.length) c = f; }
+      if (c.length === 1) out[k] = { sent: c[0][0] + c[0][1], lost: c[0][0] };
+      else out[k] = { raw, c, known: known ? known[k] : undefined, gone: !!allGone }; });
     return out; };
   const att = side(L[ia]), def = side(L[idf]);
   // your side: the export tells how many units you have, which splits the glued digits
@@ -2779,9 +2797,10 @@ function hiDetail(msg, won, debris, role){
   const pl = myPlanets().find(p => p.coords === mineAt); const known = {};
   if (pl) { CB.SHIPS.forEach(k => { if (SHIPKEY[k]) known[k] = pl.b[SHIPKEY[k]] || 0; }); if (role === 'def') Object.entries(DEFKEY).forEach(([k, s]) => { known[k] = pl.b[s] || 0; }); }
   // won = the attacker won (the defender's units are all gone); otherwise the attacker's fleet is
-  const dUnits = units(idf + 1, ir > 0 ? ir : undefined, role === 'def' ? known : null, won), aUnits = units(ia + 1, idf > 0 ? idf : undefined, role === 'def' ? null : known, role === 'def' && !won);
-  if (debris) hiResolve([aUnits, dUnits], debris, ((CS.parsed && CS.parsed.server && CS.parsed.server.dfShips) ?? 40) / 100);
+  // repaired defences and wrecks were lost first: they bound the defender's losses from below
   const repaired = {}; if (ir >= 0) L.slice(ir + 1).forEach(line => { const m = line.match(/^(.+?)\s*(\d{1,3}(?:\.\d{3})+|\d+)$/); if (!m) return; const k = findU(m[1]); if (k) repaired[k] = (repaired[k] || 0) + +m[2].replace(/\./g, ''); });
+  const dUnits = units(idf + 1, ir > 0 ? ir : undefined, role === 'def' ? known : null, won, repaired), aUnits = units(ia + 1, idf > 0 ? idf : undefined, role === 'def' ? null : known, role === 'def' && !won);
+  hiResolve([aUnits, dUnits], debris || {}, ((CS.parsed && CS.parsed.server && CS.parsed.server.dfShips) ?? 40) / 100);
   const rounds = ((L.find(x => /rounds?\s*:/.test(N(x))) || '').match(/\d+(?=\s*$)/) || [])[0];
   const hon = (msg.match(/\(([^()]*?):\s*([+-]?\d+)\)\s*vs\.?\s*\(([^()]*?):\s*([+-]?\d+)\)/) || []);
   const rec = (msg.match(/=>\s*(\d+)\s*recycleur/i) || [])[1];
@@ -2832,7 +2851,7 @@ function hiParse(msg){
     const lossD = n.match(/defenseur[\s\S]{0,120}?pertes?\s*:?\s*([0-9][0-9.,]*\s*(?:mrd|m|k)?)/);
     let lossV = lossM ? hiNum(lossM[1]) : 0, lossDef = lossD ? hiNum(lossD[1]) : 0, lossUnits = null;
     // report copied from the game's message page: the numbers come glued together, without labels
-    const glued = s => (s.match(/\d+,\d+\s*(?:Mrd|M|k)|\d{1,3}(?:\.\d{3})+|\d+/g) || []).map(x => /[a-z]/i.test(x) ? hiNum(x) : +x.replace(/\./g, ''));
+    const glued = s => (s.match(/\d+,\d+\s*(?:Mrd|M|k)|0(?=\d)|[1-9]\d{0,2}(?:\.\d{3})+|\d+/g) || []).map(x => /[a-z]/i.test(x) ? hiNum(x) : +x.replace(/\./g, ''));
     const L = msg.split(/\r?\n/).map(x => x.trim());
     const after = re => { const i = L.findIndex(x => re.test(hiNorm(x))); return i >= 0 ? L.slice(i + 1).find(x => x && /^[0-9.,]+(?:\s*(?:Mrd|M|k)[0-9.,]*)*$/i.test(x)) : null; };
     if (!loot.m && !loot.c && !loot.d) { const v = after(/^butin/); if (v) { const g = glued(v); loot.m = g[0] || 0; loot.c = g[1] || 0; loot.d = g[2] || 0; } }
@@ -2867,7 +2886,7 @@ function myPlanets(){ if (CS.parsed && CS.parsed.planets && CS.parsed.planets.le
   if (!myPlanets.c) { try { myPlanets.c = OG.parse(store.get('og_data_v4') || '').planets || []; } catch (e) { myPlanets.c = []; } } return myPlanets.c; }
 function hiParseDef(msg, n, at, coords, resOf){
   const L = msg.split(/\r?\n/).map(x => x.trim());
-  const glued = s => (s.match(/\d+,\d+\s*(?:Mrd|M|k)|\d{1,3}(?:\.\d{3})+|\d+/g) || []).map(x => /[a-z]/i.test(x) ? hiNum(x) : +x.replace(/\./g, ''));
+  const glued = s => (s.match(/\d+,\d+\s*(?:Mrd|M|k)|0(?=\d)|[1-9]\d{0,2}(?:\.\d{3})+|\d+/g) || []).map(x => /[a-z]/i.test(x) ? hiNum(x) : +x.replace(/\./g, ''));
   const after = re => { const i = L.findIndex(x => re.test(hiNorm(x))); return i >= 0 ? L.slice(i + 1).find(x => x && /^[0-9.,]+(?:\s*(?:Mrd|M|k)[0-9.,]*)*$/i.test(x)) : null; };
   const loot = resOf((msg.match(/butin[\s\S]{0,200}/i) || [''])[0]), debris = resOf((msg.match(/(?:champ de debris|champ de débris|debris)[\s\S]{0,160}/i) || [''])[0]);
   if (!loot.m && !loot.c && !loot.d) { const v = after(/^butin/); if (v) { const g = glued(v); loot.m = g[0] || 0; loot.c = g[1] || 0; loot.d = g[2] || 0; } }
@@ -2910,7 +2929,7 @@ function hiItem(e, S){
       <div><b>Date :</b> ${esc(hiWhen(e.at))} (heure de ton téléphone)</div>
       <div><b>Cible :</b> ${esc(d.def && d.def.player || '?')}, planète ${esc(d.planetName || (d.def && d.def.planet) || '?')} [${esc(e.coords)}]${d.def && d.def.cls ? ', classe ' + esc(d.def.cls) : ''}</div>
       <div><b>Départ :</b> ${esc(d.att && d.att.planet || '?')} [${esc(d.att && d.att.coords || '?')}]${d.rounds ? ` · <b>${d.rounds}</b> round${d.rounds > 1 ? 's' : ''}` : ''}${d.fled ? ' · sa flotte s\'est repliée' : ''}</div>
-      <div><b>Butin :</b> ${esc(OG.fmtCost([e.loot.m, e.loot.c, e.loot.d]) || '0')} · <b>Débris :</b> ${esc(OG.fmtCost([e.debris.m, e.debris.c, e.debris.d]) || '0')}${d.recyclers ? ` (${d.recyclers} recycleur${d.recyclers > 1 ? 's' : ''})` : ''}</div>
+      <div><b>Butin :</b> ${esc(hiRes(e.loot) || '0')} · <b>Débris :</b> ${esc(hiRes(e.debris) || '0')}${d.recyclers ? ` (${d.recyclers} recycleur${d.recyclers > 1 ? 's' : ''})` : ''}</div>
       <div><b>Tes pertes :</b> ${e.loss ? f(e.loss) : '0'} · <b>Gain net :</b> <b class="${net >= 0 ? 'ok' : 'red'}">${net >= 0 ? '+' : ''}${f(net)}</b> <span class="note">(butin + débris − pertes, équiv. métal)</span></div>
       ${d.honour ? `<div><b>Honneur :</b> toi ${d.honour.att.pts > 0 ? '+' : ''}${d.honour.att.pts} (${esc(d.honour.att.label)}), lui ${d.honour.def.pts > 0 ? '+' : ''}${d.honour.def.pts}</div>` : ''}
       ${tech(d.att && d.att.tech) ? `<div class="note">Toi : ${tech(d.att.tech)} · Lui : ${tech(d.def && d.def.tech)}</div>` : ''}

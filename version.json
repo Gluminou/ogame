@@ -1,8 +1,10 @@
 {
-  "v": "202612080021",
-  "version": "1.17.4",
+  "v": "202612080303",
+  "version": "1.17.5",
   "date": "2026-12-08",
   "notes": [
-    "Les scripts communs (synchro, mises à jour) sont rechargés à chaque nouvelle version : le navigateur ne peut plus garder une ancienne synchro en cache"
+    "Historique : les pertes collées dans les rapports de combat (« Chasseur léger-4121.760 ») sont découpées en respectant les points des milliers, et vérifiées contre le champ de débris du rapport, les défenses réparées et les matchs nuls",
+    "Historique : débris et butin affichés avec le nom de la ressource (1,45 M métal · 933k cristal)",
+    "Les rapports déjà enregistrés sont relus et corrigés à l'ouverture"
   ]
 }
