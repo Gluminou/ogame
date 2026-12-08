@@ -1438,9 +1438,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.18.3";
+const APP_RELEASE="1.18.4";
 const APP_DATE="2026-12-08";
-const APP_VERSION="202612080522"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612081209"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1577,7 +1577,7 @@ function run(){
   $('planets').innerHTML = res.planets.map(x => planetCard(x, S, res.defense)).join('');
   $('gplan').innerHTML = '';
   // the Fleet tab's first step feeds the Empire ranking: work it out in the background once per export
-  if (FL.bgFor !== (res.exportedAt || 0) && location.hash !== '#flotte' && !TG.busy && !FL.busy) { tgCacheLoad(); const k = JSON.parse(store.get('og_fleet_steps') || 'null');
+  if (FL.bgFor !== (res.exportedAt || 0) && location.hash !== '#flotte' && !TG.busy && !FL.busy && tgCacheLoad()) { const k = JSON.parse(store.get('og_fleet_steps') || 'null');
     if ((!k || k.v !== 2 || k.exp !== (res.exportedAt || 0)) && Object.keys(TG.cache || {}).length) { FL.bgFor = res.exportedAt || 0; setTimeout(() => { try { renderFleet(); } catch (e) {} }, 1500); } }
   $('empOut').innerHTML = empireHtml(res, S, dz); $('empStamp').innerHTML = $('dataStamp2').innerHTML;
   renderVue(res);
@@ -1636,7 +1636,7 @@ function moonBlock(m, S){
   const stock = (st.m || 0) + (st.c || 0) + (st.d || 0);
   const ph = b.phalanx || 0, rng = phalanxRange(ph), [g, s] = (m.coords || '0:0').split(':').map(Number);
   let inRange = '';
-  if (ph) { try { tgCacheLoad(); const tgs = TG.list.map(tg => (TG.cache[tg.key + tg.at] || {}).e).filter(e => e && e.r && e.r.coords).filter(e => { const [g2, s2] = e.r.coords.split(':').map(Number); return g2 === g && Math.abs(s2 - s) <= rng; });
+  if (ph) { try { const tgs = TG.list.map(tg => ((TG.cache || {})[tg.key + tg.at] || {}).e).filter(e => e && e.r && e.r.coords).filter(e => { const [g2, s2] = e.r.coords.split(':').map(Number); return g2 === g && Math.abs(s2 - s) <= rng; });
     inRange = tgs.length ? ` · ${tgs.length} de tes cibles à portée (${tgs.slice(0, 4).map(e => esc(e.r.player || '?')).join(', ')}${tgs.length > 4 ? '…' : ''}) : tu vois leurs flottes partir et rentrer.` : ' · Aucune de tes cibles à portée.'; } catch (e) {} }
   const warn = fleetV > 0 || stock > 0 ? `<div class="warnc" style="font-size:12px;margin-top:4px">${fleetV > 0 ? `${f(fleetV)} de flotte stationnée` : ''}${fleetV > 0 && stock > 0 ? ' et ' : ''}${stock > 0 ? `${f(stock)} de ressources` : ''} sur la lune : à l'abri de la phalange, pas des sondes. Avant de te déconnecter, fais partir la flotte (avec ses ressources) en fleetsave depuis la lune.</div>` : '';
   return `<div style="margin:0 14px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(148,163,184,.06)">
@@ -2262,15 +2262,30 @@ function tgLoad(){ try { TG.list = JSON.parse(store.get('og_targets') || '[]'); 
 function tgSave(){ store.set('og_targets', JSON.stringify(TG.list)); }
 // computed fleets are kept between visits: a report never changes, so a target is only recomputed when your fleet, research or settings change
 // one result per report, with the fleet and settings it was computed with ({ e, fp })
-function tgCacheLoad(){ if (TG.cache) return; try { TG.cache = JSON.parse(store.get('og_tg_cache2') || '{}') || {}; } catch(e){ TG.cache = {}; } }
+// The computed fleets are big (about 1 kB a report): they live in IndexedDB. localStorage is 5 MB shared by every app of
+// the site, and when it was full the cache could not be kept, so every visit computed everything again.
+const IDBC = (() => { let dbp = null;
+  const open = () => dbp || (dbp = new Promise((ok, ko) => { const r = indexedDB.open('ogame-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }));
+  const tx = (mode, f) => open().then(db => new Promise((ok, ko) => { const t = db.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => ok(q.result); t.onerror = () => ko(t.error); }));
+  return { get: k => tx('readonly', st => st.get(k)), set: (k, v) => tx('readwrite', st => st.put(v, k)) }; })();
+// loaded once at start; until then nothing is computed (an empty cache would start everything over)
+function cacheLoad(name, ls){ return IDBC.get(name).catch(() => null).then(v => { let old = null; try { old = JSON.parse(localStorage.getItem(ls) || 'null'); } catch (e) {}
+  if (!v && old) { v = old; IDBC.set(name, v).then(() => { try { localStorage.removeItem(ls); } catch (e) {} }).catch(() => {}); } // brought over from localStorage
+  else if (v && old) { try { localStorage.removeItem(ls); } catch (e) {} }
+  return v || {}; }); }
+function cacheStore(name, ls, v){ IDBC.set(name, v).catch(() => store.set(ls, JSON.stringify(v))); }
+function tgCacheLoad(){ return !!TG.cache; }
 function tgCacheSave(){
   const keep = {}; TG.list.forEach(tg => { const k = tg.key + tg.at; if (TG.cache[k] && !TG.cache[k].e.err) keep[k] = TG.cache[k]; }); // only the current targets
-  try { store.set('og_tg_cache2', JSON.stringify(keep)); localStorage.removeItem('og_tg_cache'); } catch(e){}
+  cacheStore('tg', 'og_tg_cache2', keep); try { localStorage.removeItem('og_tg_cache'); } catch (e) {}
 }
 // recomputed by itself only for a real change: other settings or research, or rates moved by 0.5 or more.
 // A fleet that changed (ships out on a raid at export time, missiles fired) only flags the result: "Recalculer" redoes it.
+// The source's name is left out: a moon and its planet are at the same place, and where the fleet sits at export time
+// changes nothing to a report (the ships are compared apart, below).
+function tgSetSame(x, y){ if (x === y) return true; try { const a = JSON.parse(x), b = JSON.parse(y); a[0] = b[0] = 0; return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } }
 function tgChanged(a, b){
-  if (!a || a.set !== b.set) return true;
+  if (!a || !tgSetSame(a.set, b.set)) return true;
   return Math.abs(a.rc - b.rc) >= 0.5 || Math.abs(a.rd - b.rd) >= 0.5;
 }
 function tgFleetMoved(a, b){
@@ -2460,7 +2475,7 @@ function renderTargets(){
   const res = CS.parsed; const S = settings();
   const srcs = tgSources(); const sel = $('tgFrom'); const prev = sel.value;
   sel.innerHTML = srcs.map(x => `<option value="${x.i}">${esc(srcLabel(x.p))}</option>`).join('') || '<option value="">(aucune flotte)</option>';
-  if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
+  const want = prev || store.get('og_tgsrc'); if (want && sel.querySelector(`option[value="${want}"]`)) sel.value = want; // the source you chose last time
   if (!TG.list.length){ $('tgOut').innerHTML = '<div class="panel note">Aucune cible pour l\'instant.</div>'; return; }
   if (!res || !srcs.length){ $('tgOut').innerHTML = '<div class="panel note">Colle d\'abord ton export de planètes (onglet Export) pour connaître ta flotte.</div>'; return; }
   const src = srcs.find(x => String(x.i) === sel.value) || srcs[0];
@@ -2470,13 +2485,15 @@ function renderTargets(){
     ['rWeap', 'rShield', 'rArmour', 'rHyper', 'rComb', 'rImp', 'rHD', 'rEsp', 'rLaser', 'rIon', 'rPlasma'].map(k => R0[k] || 0)];
   const ships = {}; CB.ATTACK_SHIPS.filter(k => !['EP', 'Col', 'Rec'].includes(k)).forEach(k => { const n = src.p.b[SHIPKEY[k]] || 0; if (n) ships[k] = n; });
   const fp = { set: JSON.stringify([src.p.name, minWin, probesSent(), $('tgDebris').checked, S.collector, fleetSig.slice(1)]), rc: S.ratioC, rd: S.ratioD, ships, ipm: res.planets.map(p => p.b.dIPM || 0) };
-  tgCacheLoad();
+  if (!tgCacheLoad()) { $('tgMsg').textContent = 'Chargement des calculs enregistrés…'; return; }
   const todo = TG.list.filter(tg => TG.force || tgChanged((TG.cache[tg.key + tg.at] || {}).fp, fp));
   const moved = TG.list.filter(tg => { const c = TG.cache[tg.key + tg.at]; return c && !tgChanged(c.fp, fp) && tgFleetMoved(c.fp, fp); }).length;
   if (todo.length && !TG.busy) { TG.busy = true; TG.force = false; $('tgMsg').textContent = `Calcul des flottes optimales… 0/${todo.length}`;
     (async () => { let i = 0; const ctx = { ui: { tgDebris: { checked: $('tgDebris').checked }, tgProbes: { value: $('tgProbes').value } }, parsed: CS.parsed };
-      for (const tg of todo) { let e; try { e = await BG('evalTarget', [tg, src, res.research, S, res.server || {}, minWin, true], ctx); } catch (x) { e = { r: CB.parseReport(tg.text), none: true, err: true }; }
-        TG.cache[tg.key + tg.at] = { e, fp }; i++; tgCacheSave(); $('tgMsg').textContent = `Calcul des flottes optimales… ${i}/${todo.length}`; await new Promise(r => setTimeout(r, 0)); }
+      // spread over every worker of the pool; saved every 20 results so a closed page keeps what was done
+      const jobs = todo.map(tg => ({ tg, fn: 'evalTarget', args: [tg, src, res.research, S, res.server || {}, minWin, true], ctx }));
+      await bgMany(jobs, (j, e) => { TG.cache[j.tg.key + j.tg.at] = { e: e || { r: CB.parseReport(j.tg.text), none: true, err: true }, fp }; i++;
+        if (i % 20 === 0 || i === jobs.length) tgCacheSave(); $('tgMsg').textContent = `Calcul des flottes optimales… ${i}/${todo.length}`; });
       TG.busy = false; $('tgMsg').textContent = ''; renderTargets(); })(); }
   // results already known are shown at once, even while others are being computed
   const rows = TG.list.map(tg => ({ tg, e: (TG.cache[tg.key + tg.at] || {}).e })).filter(x => x.e && !x.e.none);
@@ -2559,8 +2576,11 @@ function renderTargets(){
 // Then, greedily, the purchase that unlocks the most gain per resource spent, the next one on top of it, and so on,
 // as long as it pays back within 3 raids (1 against a target that is mostly a fleet). Plus the large cargos missing for the loot and the probes.
 const FL = { cache: null, busy: false };
-function flCacheLoad(){ if (!FL.cache) { try { FL.cache = JSON.parse(store.get('og_fleet_cache') || '{}') || {}; } catch (e) { FL.cache = {}; } } }
-function flCacheSave(){ const keep = {}; TG.list.forEach(tg => { const k = tg.key + tg.at; if (FL.cache[k]) keep[k] = FL.cache[k]; }); FL.cache = keep; store.set('og_fleet_cache', JSON.stringify(keep)); }
+function flCacheLoad(){ return !!FL.cache; }
+function flCacheSave(){ const keep = {}; TG.list.forEach(tg => { const k = tg.key + tg.at; if (FL.cache[k]) keep[k] = FL.cache[k]; }); FL.cache = keep; cacheStore('fleet', 'og_fleet_cache', keep); }
+const CACHES_READY = Promise.all([cacheLoad('tg', 'og_tg_cache2'), cacheLoad('fleet', 'og_fleet_cache')]).then(([t, f]) => {
+  TG.cache = t; FL.cache = f;
+  if (location.hash === '#cibles') renderTargets(); else if (location.hash === '#flotte') renderFleet(); else if (CS.parsed) { try { run(); } catch (e) {} } });
 function flShipH(k, p, S){ const c = CB.U[k]; return (c[1] + c[2]) / (2500 * (1 + (p.b.shipyard || 0)) * 2 ** (p.b.nanite || 0)) / (S.speed || 1); }
 // the options set aside for a step, with why
 function flAlts(id){
@@ -2616,7 +2636,7 @@ async function renderFleet(force){
   const src = srcs.find(x => String(x.i) === sel.value) || srcs[0], p = src.p, R = res.research || {};
   const maxDays = +$('flAge').value || 0, now = Date.now();
   // targets known by the Targets tab (its results are reused), recent enough, with fleet and defence visible
-  tgCacheLoad();
+  if (!tgCacheLoad() || !flCacheLoad()) { out.innerHTML = '<div class="panel note">Chargement des calculs enregistrés…</div>'; return; }
   const tgs = TG.list.filter(tg => !maxDays || now - tg.at <= maxDays * 864e5).map(tg => ({ tg, e: (TG.cache[tg.key + tg.at] || {}).e })).filter(x => x.e && !x.e.none && !x.e.unknown);
   const missing = TG.list.filter(tg => !maxDays || now - tg.at <= maxDays * 864e5).length - tgs.length;
   if (!tgs.length) { FL.bgFor = null; out.innerHTML = `<div class="panel note">Aucune cible exploitable${maxDays ? ' assez récente' : ''}. Ajoute des rapports d'espionnage complets dans l'onglet Cibles${missing ? ` (${missing} en attente de calcul ou à resonder)` : ''}.</div>`; return; }
@@ -3120,6 +3140,7 @@ function init(){
   $('tgClear').onclick = () => { TG.list = []; tgSave(); renderTargets(); };
   try { const pv = localStorage.getItem('og_probes'); if (pv) $('tgProbes').value = pv; } catch(e){}
   $('tgProbes').addEventListener('change', () => store.set('og_probes', String(probesSent())));
+  $('tgFrom').addEventListener('change', () => store.set('og_tgsrc', $('tgFrom').value));
   ['tgFrom','tgMinWin','tgDebris','tgProbes'].forEach(id => $(id).addEventListener('change', renderTargets));
   ['fsFrom', 'fsH', 'fsMis'].forEach(id => $(id).addEventListener(id === 'fsH' ? 'input' : 'change', renderFleetsave));
   $('flFrom').addEventListener('change', () => renderFleet()); $('flAge').addEventListener('change', () => { store.set('og_flage', $('flAge').value); renderFleet(); }); { const a = store.get('og_flage'); if (a != null) $('flAge').value = a; } $('flRedo').onclick = () => renderFleet(true);
