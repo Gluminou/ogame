@@ -1,8 +1,8 @@
 {
-  "v": "202612080009",
-  "version": "1.17.3",
+  "v": "202612080021",
+  "version": "1.17.4",
   "date": "2026-12-08",
   "notes": [
-    "Synchro : un fichier de données qui revient illisible (au-delà de 1 Mo) n'efface plus rien ; il est relu par son identifiant exact. C'est ce qui vidait l'onglet Cibles"
+    "Les scripts communs (synchro, mises à jour) sont rechargés à chaque nouvelle version : le navigateur ne peut plus garder une ancienne synchro en cache"
   ]
 }

@@ -17,6 +17,8 @@ const root = path.join(__dirname, '..'); const src = f => fs.readFileSync(path.j
   h = h.replace('/*ENGINE*/', () => src('engine.js')).replace('/*COMBAT*/', () => src('combat.js'))
     .replace('/*DATA*/', () => JSON.stringify('')).replace('/*BOOKMARKLET*/', () => JSON.stringify(bookmarklet))
     .replace('/*VERSION*/', V);
+  // shared scripts get a fingerprint of their content: a browser cache can never serve an older copy with a new page
+  for (const f of ['sync.js', 'updates.js']) h = h.replace(`<script src="${f}"></script>`, () => `<script src="${f}?h=${require('crypto').createHash('sha1').update(fs.readFileSync(path.join(root, f))).digest('hex').slice(0, 10)}"></script>`);
   h = h.replace('body{margin:0;', 'html{background:var(--bg)}body{margin:0;min-height:100vh;background-repeat:no-repeat;');
   fs.writeFileSync(path.join(root, 'index.html'), h);
   // Keep the version number, date and notes written by tools/release.mjs; only the build stamp changes.
