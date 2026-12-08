@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.3",
+    "date": "2026-12-08",
+    "notes": [
+      "Empire : la lune est toujours la première source des convois ; les planètes ne s'envoient des ressources que pour ce que la lune ne couvre pas"
+    ]
+  },
+  {
     "version": "1.18.2",
     "date": "2026-12-08",
     "notes": [

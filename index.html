@@ -1438,9 +1438,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.18.2";
+const APP_RELEASE="1.18.3";
 const APP_DATE="2026-12-08";
-const APP_VERSION="202612080508"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612080522"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1873,7 +1873,8 @@ function globalPlan(res, S, dz){
   const prod = [0, 1, 2].map(i => P.reduce((a, x) => a + [x.c.prod.m, x.c.prod.c, x.c.prod.d][i], 0));
   const pot = [0, 1, 2].map(i => N.reduce((a, o) => a + stock[o.n][i], 0));
   const sp = 7500 * (1 + 0.1 * (res.R.rComb || 0) + (S.collector ? 1 : 0)), fs = (res.server && res.server.speedPeace) || 1;
-  const near = pl => N.filter(o => o.n !== pl).map(o => ({ n: o.n, h: OG.flight(o.p, pos[pl], sp, fs).h })).sort((a, b) => a.h - b.h);
+  // the moons give first (the raids' loot is there and they produce nothing), then the nearest planets
+  const near = pl => N.filter(o => o.n !== pl).map(o => ({ n: o.n, h: OG.flight(o.p, pos[pl], sp, fs).h, moon: !!o.moon })).sort((a, b) => (b.moon - a.moon) || a.h - b.h);
   // 1. what starts now: the pot covers it
   for (const a of acts) {
     if ([0, 1, 2].every(i => pot[i] >= (a.cost[i] || 0))) { [0, 1, 2].forEach(i => pot[i] -= (a.cost[i] || 0)); a.now = true; }
