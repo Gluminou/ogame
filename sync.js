@@ -254,9 +254,15 @@
       if (!r.ok) throw why(r);
       var tag = r.headers.get('etag');
       return r.json().then(function (j) {
+        // Over 1 MB GitHub leaves the content out: fetch the blob by its sha, which is exactly this version.
         var text = j.content ? Promise.resolve(b64dec(j.content)) :
-          call('/repos/' + REPO + '/contents/' + FILE, { headers: { Accept: 'application/vnd.github.raw' } }).then(function (q) { if (!q.ok) throw why(q); return q.text(); });
-        return text.then(function (t) { return { file: parse(t, null), sha: j.sha, etag: tag }; });
+          call('/repos/' + REPO + '/git/blobs/' + j.sha).then(function (q) { if (!q.ok) throw why(q); return q.json(); }).then(function (b) { return b64dec(b.content || ''); });
+        return text.then(function (t) {
+          var f = parse(t, null);
+          // A file that is there but could not be read is never taken as empty: that would delete everything.
+          if (!f || typeof f !== 'object' || !f.data || typeof f.data !== 'object') throw fail('other', 'unreadable');
+          return { file: f, sha: j.sha, etag: tag };
+        });
       });
     });
   }
@@ -294,6 +300,8 @@
       var lost = S.remote && Object.keys(S.remote.data).some(function (k) { return get(k) == null && !S.gone[k]; });
       if (got.same && !S.dirty && !lost) return 'done';
       var remote = got.same ? S.remote : got.file && got.file.data ? { data: got.file.data, t: got.file.t || {} } : { data: {}, t: {} };
+      // Every key gone from the shared file at once is a bad read, not something to copy here.
+      if (!got.same && got.file && S.remote && Object.keys(S.remote.data).length && !Object.keys(remote.data).length) throw fail('other', 'empty');
       var sha = got.same ? S.sha : got.sha;
       if (!got.same) S.etag = got.etag || null;
       var mark = gen, local = snapshot(), base = S.remote ? S.remote.data : {};

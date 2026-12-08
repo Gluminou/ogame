@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.17.3",
+    "date": "2026-12-08",
+    "notes": [
+      "Synchro : un fichier de données qui revient illisible (au-delà de 1 Mo) n'efface plus rien ; il est relu par son identifiant exact. C'est ce qui vidait l'onglet Cibles"
+    ]
+  },
+  {
     "version": "1.17.2",
     "date": "2026-12-07",
     "notes": [
