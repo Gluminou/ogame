@@ -395,7 +395,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.18.0";
+const APP_RELEASE="1.18.1";
 const APP_DATE="2026-12-08";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -871,7 +871,7 @@ function empireHtml(res, S, dz){
   const chip = k => `<span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:${CAT[k][1]}22;color:${CAT[k][1]};border:1px solid ${CAT[k][1]}66">${CAT[k][0]}</span>`;
   const capLC = 25000 * (1 + 0.05 * (res.R.rHyper || 0) + (S.collector ? 0.25 : 0));
   // the moon: what stays there for its own next step, and what is left once the planets are served
-  const moonTxt = (g.moonLeft || []).map(x => { const keep = !(x.keep && x.keep.reduce((a, v) => a + v, 0) > 1000) ? (x.step && x.step.now ? `reçoit de quoi lancer « ${esc(x.step.what)} » (voir les mouvements ci-dessus)` : '') : `garde ${cst(x.keep)}${x.step ? ` pour « ${esc(x.step.what)} »${x.step.now ? ', à lancer maintenant' : ''}` : ''}${(CS.parsed && (CS.parsed.moons || []).find(m => m.name === x.name) || { b: {} }).b.phalanx ? `, plus ${f(MOON_SCAN_D)} de deutérium pour tes scans de phalange` : ''}` : '';
+  const moonTxt = (g.moonLeft || []).map(x => { const keep = !(x.keep && x.keep.reduce((a, v) => a + v, 0) > 1000) ? (x.step && x.step.now ? `reçoit de quoi lancer « ${esc(x.step.what)} » (voir les mouvements ci-dessus)` : '') : `garde ${cst(x.keep)}${x.step ? ` pour « ${esc(x.step.what)} »${x.step.now ? ', à lancer maintenant' : ''}` : ''}${(CS.parsed && (CS.parsed.moons || []).find(m => m.name === x.name) || { b: {} }).b.phalanx ? `, dont ${f(MOON_SCAN_D)} de deutérium pour tes scans de phalange` : ''}`;
     const left = x.r.some(v => v > 1000) ? `${keep ? ' ; ' : ''}le reste (${cst(x.r)}) n'a pas d'usage immédiat : envoie-le sur ${esc(x.planet || 'ta planète')} si ses hangars ont la place, ou fais-le voyager avec ta flotte en fleetsave` : '';
     return keep || left ? `<p class="note" style="margin:8px 0 0">🌙 <b>${esc(x.name)}</b> : ${keep}${left}.</p>` : ''; }).join('');
   const mv = g.transfers.length ? `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 8px">À envoyer d'abord, pour lancer les constructions marquées « maintenant ».</p>

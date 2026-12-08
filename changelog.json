@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.1",
+    "date": "2026-12-08",
+    "notes": [
+      "Correction d'une erreur de syntaxe de la 1.18.0 qui empêchait l'app de s'afficher"
+    ]
+  },
+  {
     "version": "1.18.0",
     "date": "2026-12-08",
     "notes": [

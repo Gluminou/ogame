@@ -1,10 +1,8 @@
 {
-  "v": "202612080447",
-  "version": "1.18.0",
+  "v": "202612080449",
+  "version": "1.18.1",
   "date": "2026-12-08",
   "notes": [
-    "Empire : la lune entre dans le plan. Ses ressources (le butin des raids lancés depuis elle) partent vers les planètes qui en ont besoin",
-    "Empire : la lune garde de quoi lancer sa prochaine amélioration (base lunaire si elle manque de cases, sinon phalange) et 25k de deutérium pour les scans de phalange",
-    "Export : nombre de cases de la lune (réinstalle le favori)"
+    "Correction d'une erreur de syntaxe de la 1.18.0 qui empêchait l'app de s'afficher"
   ]
 }
