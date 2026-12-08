@@ -1,10 +1,10 @@
 {
-  "v": "202612080303",
-  "version": "1.17.5",
+  "v": "202612080447",
+  "version": "1.18.0",
   "date": "2026-12-08",
   "notes": [
-    "Historique : les pertes collées dans les rapports de combat (« Chasseur léger-4121.760 ») sont découpées en respectant les points des milliers, et vérifiées contre le champ de débris du rapport, les défenses réparées et les matchs nuls",
-    "Historique : débris et butin affichés avec le nom de la ressource (1,45 M métal · 933k cristal)",
-    "Les rapports déjà enregistrés sont relus et corrigés à l'ouverture"
+    "Empire : la lune entre dans le plan. Ses ressources (le butin des raids lancés depuis elle) partent vers les planètes qui en ont besoin",
+    "Empire : la lune garde de quoi lancer sa prochaine amélioration (base lunaire si elle manque de cases, sinon phalange) et 25k de deutérium pour les scans de phalange",
+    "Export : nombre de cases de la lune (réinstalle le favori)"
   ]
 }

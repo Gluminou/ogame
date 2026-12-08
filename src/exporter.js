@@ -50,7 +50,8 @@
       const ml = el.querySelector('a.moonlink'); const mid = ml ? ((ml.getAttribute('href') || '').match(/cp=(\d+)/) || [])[1] : null;
       const mt = ml ? (ml.getAttribute('data-tooltip-title') || ml.getAttribute('title') || ml.querySelector('img')?.getAttribute('alt') || '').replace(/<[^>]+>/g, ' ') : '';
       const mname = mt ? (mt.split('[')[0].trim() || 'Lune') : null;
-      return { id, name, coords, tmax: tm ? +tm[2] : null, moon: mid ? { id: mid, name: mname } : null };
+      const mf = mt.match(/\((\d+)\s*\/\s*(\d+)\)/); // "8.660km (7/12)": fields used / available
+      return { id, name, coords, tmax: tm ? +tm[2] : null, moon: mid ? { id: mid, name: mname, fields: mf ? mf[1] + '/' + mf[2] : null } : null };
     }).filter(p => p.id);
     if (!planets.length) throw new Error("Liste des planètes introuvable. Lance l'export depuis une page du jeu (Vue d'ensemble par exemple).");
 
@@ -126,6 +127,7 @@
         const ms = await read('supplies', p.moon.id), mf = await read('facilities', p.moon.id), mh = await read('shipyard', p.moon.id), md = await read('defenses', p.moon.id);
         const mst = ms.__stock || {}; delete ms.__stock;
         const t = [`Lune: ${p.moon.name}`, `Coordonnees: ${p.coords}`];
+        if (p.moon.fields) t.push(`Cases: ${p.moon.fields}`);
         if (Object.keys(mst).length) t.push('', 'Stock:', ['m', 'c', 'd'].filter(k => mst[k] != null).map(k => `${({ m: 'Metal', c: 'Cristal', d: 'Deuterium' })[k]}: ${mst[k]}`).join('\n'));
         t.push('', 'Ressources', block(ms, [22, 23, 24]), '', 'Installations', others(mf, []), '', 'Defense:', others(md, []), '', 'Flotte:', others(mh, [212, 217]), '');
         parts.push(t.join('\n'));

@@ -73,6 +73,7 @@ const OG = (() => {
       if (label === 'planete') { cur = { name: val, coords: null, pos: 8, b: {}, lfr: {} }; planets.push(cur); lastPlanet = cur; sec = ''; continue; }
       // a moon follows its planet in the export: same layout, kept apart from the planets (no mines, no production)
       if (label === 'lune') { cur = { name: lastPlanet ? 'Lune de ' + lastPlanet.name : val, moonName: val, coords: null, pos: 8, b: {}, lfr: {}, isMoon: true, planet: lastPlanet ? lastPlanet.name : null }; moons.push(cur); if (lastPlanet) lastPlanet.moon = cur; sec = ''; continue; }
+      if (label === 'cases') { const m = val.match(/(\d+)\s*\/\s*(\d+)/); if (cur && m) cur.fields = { used: +m[1], max: +m[2] }; continue; }
       if (label === 'coordonnees') { if (cur) { cur.coords = val; const p = val.split(':').map(Number); cur.pos = p[2] || 8; cur.gal = p[0]; cur.sys = p[1]; } continue; }
       if (label === 'recherche' && !val) { sec = 'research'; continue; }
       if (label === 'recherche forme de vie' || label === 'recherches forme de vie' || label === 'recherche formes de vie') { sec = 'lfr'; continue; }
