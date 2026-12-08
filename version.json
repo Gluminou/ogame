@@ -1,8 +1,8 @@
 {
-  "v": "202612080449",
-  "version": "1.18.1",
+  "v": "202612080508",
+  "version": "1.18.2",
   "date": "2026-12-08",
   "notes": [
-    "Correction d'une erreur de syntaxe de la 1.18.0 qui empêchait l'app de s'afficher"
+    "Empire : les ressources de la lune partent vers les planètes même quand l'étape suivante ne peut pas encore démarrer (elle démarre plus tôt) ; la lune ne garde que sa réserve"
   ]
 }

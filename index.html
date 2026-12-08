@@ -1438,9 +1438,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.18.1";
+const APP_RELEASE="1.18.2";
 const APP_DATE="2026-12-08";
-const APP_VERSION="202612080449"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612080508"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -1895,7 +1895,15 @@ function globalPlan(res, S, dz){
     if (one) { [0, 1, 2].forEach(i => { if (short[to][i] > 0) add(one.n, to, i, short[to][i], one.h); }); return; }
     [0, 1, 2].forEach(i => { for (const s of src) { if (short[to][i] <= 0) break; const n = Math.min(short[to][i], spare[s.n][i]); if (n > 0) add(s.n, to, i, n, s.h); } });
   });
-  acts.forEach(a => { if (a.now) a.moves = Object.values(transfers).filter(t => t.to === a.pl).map(t => ({ from: t.from, r: t.r })); });
+  // 4. a moon produces nothing: what it holds beyond its own reserve goes on to the planets whose next steps still lack it,
+  // most urgent first, even when the empire cannot start them yet (they start sooner)
+  if (moons.length) acts.filter(a => !a.now && !pos[a.pl].isMoon).forEach(a => {
+    const lack = [0, 1, 2].map(i => Math.max(0, (a.cost[i] || 0) - spare[a.pl][i]));
+    moons.map(m => ({ n: m.name, h: OG.flight(m, pos[a.pl], sp, fs).h })).sort((x, y) => x.h - y.h).forEach(src => [0, 1, 2].forEach(i => {
+      const n = Math.min(lack[i], spare[src.n][i]); if (n > 1000) { add(src.n, a.pl, i, n, src.h); spare[a.pl][i] += n; lack[i] -= n; } }));
+    [0, 1, 2].forEach(i => spare[a.pl][i] = Math.max(0, spare[a.pl][i] - (a.cost[i] || 0))); // that stock is now spoken for
+  });
+  acts.forEach(a => { a.moves = Object.values(transfers).filter(t => t.to === a.pl).map(t => ({ from: t.from, r: t.r })); });
   const kept = {}; moons.forEach(m => kept[m.name] = [0, 1, 2].map(i => Math.min(stock[m.name][i], need[m.name][i])));
   N.forEach(o => [0, 1, 2].forEach(i => stock[o.n][i] = spare[o.n][i]));
   const busy = new Set(acts.filter(a => a.now).map(a => a.pl)), idle = P.filter(x => !busy.has(x.p.name) && msu(stock[x.p.name]) > 2e5).map(x => x.p.name);
@@ -1917,7 +1925,7 @@ function empireHtml(res, S, dz){
   const moonTxt = (g.moonLeft || []).map(x => { const keep = !(x.keep && x.keep.reduce((a, v) => a + v, 0) > 1000) ? (x.step && x.step.now ? `reçoit de quoi lancer « ${esc(x.step.what)} » (voir les mouvements ci-dessus)` : '') : `garde ${cst(x.keep)}${x.step ? ` pour « ${esc(x.step.what)} »${x.step.now ? ', à lancer maintenant' : ''}` : ''}${(CS.parsed && (CS.parsed.moons || []).find(m => m.name === x.name) || { b: {} }).b.phalanx ? `, dont ${f(MOON_SCAN_D)} de deutérium pour tes scans de phalange` : ''}`;
     const left = x.r.some(v => v > 1000) ? `${keep ? ' ; ' : ''}le reste (${cst(x.r)}) n'a pas d'usage immédiat : envoie-le sur ${esc(x.planet || 'ta planète')} si ses hangars ont la place, ou fais-le voyager avec ta flotte en fleetsave` : '';
     return keep || left ? `<p class="note" style="margin:8px 0 0">🌙 <b>${esc(x.name)}</b> : ${keep}${left}.</p>` : ''; }).join('');
-  const mv = g.transfers.length ? `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 8px">À envoyer d'abord, pour lancer les constructions marquées « maintenant ».</p>
+  const mv = g.transfers.length ? `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 8px">À envoyer d'abord, pour lancer les constructions marquées « maintenant ». Ce que la lune a en plus part vers les étapes suivantes, pour qu'elles démarrent plus tôt.</p>
     <ul style="margin:0;padding-left:20px;line-height:1.7">${g.transfers.map(t => `<li>${esc(t.from)} → <b>${esc(t.to)}</b> : ${cst(t.r)} · ${Math.ceil((t.r[0] + t.r[1] + t.r[2]) / capLC)} GT, ${fmtDur(t.h)} de vol</li>`).join('')}</ul>
     ${g.idle.length ? `<p class="note" style="margin:8px 0 0">Rien de rentable à lancer maintenant sur ${g.idle.map(esc).join(', ')} : leur stock servira aux étapes suivantes.</p>` : ''}${moonTxt}</div>`
     : `<div class="panel"><h2>Mouvements de ressources</h2><p class="note" style="margin:6px 0 0">Aucun pour l'instant : chaque planète finance ses constructions.${g.idle.length ? ` Rien de rentable à lancer sur ${g.idle.map(esc).join(', ')} : garde ce stock pour les étapes suivantes.` : ''}</p>${moonTxt}</div>`;
