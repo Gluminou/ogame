@@ -1,9 +1,8 @@
 {
-  "v": "202612131401",
-  "version": "1.19.3",
+  "v": "202612131406",
+  "version": "1.19.4",
   "date": "2026-12-13",
   "notes": [
-    "Export : lit la vitesse, la consommation et la soute de chaque vaisseau telles que le jeu les calcule (bonus de classe et de formes de vie compris) ; réinstalle le favori",
-    "Durées de vol et deutérium calculés avec ces valeurs, et la consommation avec la formule exacte du jeu (les vaisseaux plus rapides que la flotte consomment moins)"
+    "Deutérium compté une seule fois, au départ, comme dans le jeu : le retour ne coûte rien (fleetsave, coût des raids, expéditions)"
   ]
 }

@@ -396,7 +396,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.19.3";
+const APP_RELEASE="1.19.4";
 const APP_DATE="2026-12-13";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -1062,7 +1062,8 @@ function tripCost(units, srcP, coords, R, S, server){
   const [g, s, p] = coords.split(':').map(Number);
   const v = Math.min(...Object.keys(units).map(k => CB.shipSpeed(k, R, S.collector)));
   const f = OG.flight(srcP, { gal: g, sys: s, pos: p }, v, (server && server.speedWar) || 1);
-  const fuel = 2 * CB.fleetFuel(units, f.d, 100, R, S.collector, (server && server.speedWar) || 1);
+  // the game takes the deuterium once, at departure: the return flight costs nothing more
+  const fuel = CB.fleetFuel(units, f.d, 100, R, S.collector, (server && server.speedWar) || 1);
   return { fuel, h: 2 * f.h, msu: fuel * S.ratioD };
 }
 function bestFleet(avail, def, srcP, coords, R, S, server, minWin, runs, maxEvals){
@@ -1594,7 +1595,7 @@ function renderFleetsave(){
   else dests = [...res.planets, ...(res.moons || [])].filter(q => q !== p && q.coords).map(q => { const [g2, s2, p2] = q.coords.split(':').map(Number);
       const d = g2 !== g ? 20000 * Math.abs(g2 - g) : s2 !== s ? 2700 + 95 * Math.abs(s2 - s) : p2 !== pos ? 1000 + 5 * Math.abs(p2 - pos) : 5; return { lab: `${q.name} [${q.coords}]`, d }; });
   // every destination at every speed: the one back just after the time you want, the cheapest in deuterium if two are as close
-  const opts = []; dests.forEach(o => { for (let pct = 100; pct >= 10; pct -= 10) { const h = 2 * leg(o.d, pct); opts.push(Object.assign({}, o, { pct, h, back: t0 + h * 3600e3, fuel: 2 * fuelOf(o.d, pct) })); } });
+  const opts = []; dests.forEach(o => { for (let pct = 100; pct >= 10; pct -= 10) { const h = 2 * leg(o.d, pct); opts.push(Object.assign({}, o, { pct, h, back: t0 + h * 3600e3, fuel: fuelOf(o.d, pct) })); } });
   const late = opts.filter(o => o.back >= t1).sort((a, b) => (a.back - b.back) || (a.fuel - b.fuel));
   const early = opts.filter(o => o.back < t1).sort((a, b) => (b.back - a.back) || (a.fuel - b.fuel));
   const shown = (late.length ? late.slice(0, 5) : []).concat(late.length ? [] : early.slice(0, 3));
@@ -1733,7 +1734,7 @@ function renderExpe(){
   const pos = src.p.pos || 8;
   const v = Math.min(...Object.keys(fleet).filter(k => k !== 'EP').map(k => CB.shipSpeed(k, R, S.collector)).concat([Infinity]));
   const fl = isFinite(v) ? OG.flight(src.p, { gal: src.p.gal, sys: src.p.sys, pos: 16 }, v, sv.speedPeace || 1) : { h: 0, d: 0 };
-  const fuel = 2 * CB.fleetFuel(Object.fromEntries(Object.entries(fleet).filter(([k]) => k !== 'EP')), fl.d, 100, R, S.collector, sv.speedPeace || 1);
+  const fuel = CB.fleetFuel(Object.fromEntries(Object.entries(fleet).filter(([k]) => k !== 'EP')), fl.d, 100, R, S.collector, sv.speedPeace || 1);
   const missLC = Math.max(0, needLC * slots - (avail.LC || 0));
   const epShort = Math.max(0, cap - ep);
   $('exOut').innerHTML = `<div class="panel"><h2>Ton univers</h2><div class="kpis" style="margin-top:10px">

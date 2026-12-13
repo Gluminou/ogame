@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.19.4",
+    "date": "2026-12-13",
+    "notes": [
+      "Deutérium compté une seule fois, au départ, comme dans le jeu : le retour ne coûte rien (fleetsave, coût des raids, expéditions)"
+    ]
+  },
+  {
     "version": "1.19.3",
     "date": "2026-12-13",
     "notes": [
