@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.19.1",
+    "date": "2026-12-13",
+    "notes": [
+      "Fleetsave : texte d'introduction mis à jour pour les missions de transport"
+    ]
+  },
+  {
     "version": "1.19.0",
     "date": "2026-12-13",
     "notes": [

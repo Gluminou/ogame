@@ -1,10 +1,8 @@
 {
-  "v": "202612131340",
-  "version": "1.19.0",
+  "v": "202612131353",
+  "version": "1.19.1",
   "date": "2026-12-13",
   "notes": [
-    "Fleetsave : toutes les heures sont celles du serveur OGame (Paris), plus celles de ton téléphone",
-    "Fleetsave : indique l'heure de départ et l'heure de retour voulues ; l'app choisit la destination et la vitesse qui rentrent juste après, la moins chère en deutérium à une demi-heure près",
-    "Fleetsave : missions de transport aller et retour vers tes planètes, sans rappel (le stationnement avec rappel est retiré)"
+    "Fleetsave : texte d'introduction mis à jour pour les missions de transport"
   ]
 }

@@ -197,7 +197,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
     </div>
     <div class="panel" id="fsPanel">
       <h2>Fleetsave</h2>
-      <p class="note" style="margin:6px 0 10px">Une flotte en vol ne peut pas être attaquée. Pars de ta lune si tu en as une : la phalange ne voit ni les lunes ni les champs de débris. Emporte tes ressources dans la soute.</p>
+      <p class="note" style="margin:6px 0 10px">Une flotte en vol ne peut pas être attaquée. Pars de ta lune et rentre sur elle : la phalange ne voit pas ce qui part d'une lune ou y arrive. En transport, l'arrivée sur la planète de destination et le départ du retour, eux, sont visibles depuis une lune ennemie proche.</p>
       <div class="settings">
         <label>Partir de<select id="fsFrom"></select></label>
         <label>Heure de départ (serveur)<input type="time" id="fsT0" placeholder="maintenant"></label>
@@ -1446,9 +1446,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.19.0";
+const APP_RELEASE="1.19.1";
 const APP_DATE="2026-12-13";
-const APP_VERSION="202612131340"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612131353"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
