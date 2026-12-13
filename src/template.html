@@ -357,6 +357,12 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
         <h2>Défenseur</h2>
         <textarea id="report" style="min-height:120px" placeholder="Colle ici le rapport d'espionnage : la lecture et la simulation se lancent toutes seules."></textarea>
         <div class="row"><button id="pasteReport">Coller le rapport</button><button class="ghost" id="readReport">Relire et simuler</button><button class="ghost" id="dClear">Vider</button><span class="note" id="readMsg"></span></div>
+        <details id="phalBox" style="margin-top:10px"><summary><b>Intercepter une flotte vue à la phalange</b></summary>
+          <p class="note" style="margin:6px 0">Colle ce que le favori sort quand une fenêtre de phalange est ouverte dans le jeu, ou tape la flotte toi-même, une ligne par vaisseau (« Grand transporteur: 2710 »), avec l'heure d'arrivée affichée par la phalange (« 11:04:59 », heure du serveur) et les coordonnées de la planète (« [1:242:7] »). Ses vaisseaux s'ajoutent à ceux du rapport d'espionnage de cette planète, s'il y en a un au-dessus (pour ses défenses).</p>
+          <textarea id="phal" style="min-height:90px" placeholder="Grand transporteur: 2710&#10;Chasseur léger: 2010&#10;11:04:59 [1:242:7] Expédition (R)"></textarea>
+          <div class="row"><button id="pastePhal">Coller la phalange</button><button class="ghost" id="readPhal">Ajouter au défenseur et simuler</button><span class="note" id="phalMsg"></span></div>
+          <div id="phalTiming"></div>
+        </details>
         <div class="sub2">Ressources sur la planète</div>
         <div class="ugrid wide" id="dRes"></div>
         <div class="sub2">Technologies</div>
@@ -396,8 +402,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.19.4";
-const APP_DATE="2026-12-13";
+const APP_RELEASE="1.20.0";
+const APP_DATE="2026-12-14";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
 const TEMPLATE = `Planete: NomDeLaPlanete
@@ -1037,10 +1043,61 @@ function hiddenWarning(r){
   const sum = []; if (!r.fleetKnown && r.summary && r.summary.fleet) sum.push(`flotte ≈ ${OG.fmt(r.summary.fleet)}`); if (!r.defKnown && r.summary && r.summary.def) sum.push(`défense ≈ ${OG.fmt(r.summary.def)}`);
   return `Ta sonde n'a pas pu voir ${parts.join(' ni ')} : le rapport ne dit pas qu'il n'y en a pas.${sum.length ? ' Le résumé du rapport indique ' + sum.join(', ') + ' (en ressources).' : ''} ${probeAdvice(r)}`;
 }
+// ---------- a fleet seen with the phalanx: added to the defender, and when to launch so you land right after it ----------
+function phFindU(nm){ const N = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[`’´]/g, "'").replace(/\s+/g, ' ').trim(); nm = N(nm);
+  return CB.SHIPS.find(k => N(CB.U[k][0]) === nm || (CB.U[k][8] || []).some(a => N(a) === nm)) || null; }
+function parsePhal(t){
+  const units = {}; let n = 0, at = null, hhmmss = null, coords = null, mission = '', times = new Set();
+  String(t || '').split(/\r?\n|;/).forEach(line => {
+    const l = line.trim(); if (!l) return;
+    const ms = l.match(/arriv[ée]e\s*=\s*(\d{12,})/i); if (ms) { at = +ms[1]; times.add(at); }
+    const c = l.match(/\[(\d+:\d+:\d+)\]/g); if (c) coords = c[c.length - 1].slice(1, -1);
+    const hm = l.match(/(?:^|\s)(\d{1,2}:\d{2}:\d{2})(?:\s|$)/); if (hm && !ms) { hhmmss = hm[1]; times.add(hhmmss); }
+    const mi = l.match(/mission\s*=\s*([^;]+)/i) || l.match(/(Expédition|Attaquer|Transporter|Stationner|Exploiter|Espionner|Coloniser|Recycler|Détruire|Attaque groupée)[^\n]*?(\(R\))?/i); if (mi) mission = mi[0];
+    // "Grand transporteur: 2.710" or "Grand transporteur 2710", several on a line separated by commas
+    l.split(/,(?=\s*\D)/).forEach(part => { const m = part.replace(/^.*?vaisseaux\s*:\s*/i, '').match(/^\s*([^\d:=]+?)\s*[:=]?\s*([\d][\d.  ]*)\s*$/); if (!m) return;
+      const k = phFindU(m[1]); if (!k) return; const v = +m[2].replace(/\D/g, ''); if (v > 0) { units[k] = (units[k] || 0) + v; n += v; } });
+  });
+  if (!at && hhmmss) { const [h, mi, se] = hhmmss.split(':').map(Number); at = tzNext(h + ':' + mi, Date.now() - 60e3, SERVER_TZ); if (at) at += se * 1000; }
+  return { units, n, at, coords, mission, returning: /\(R\)/.test(mission) || /\(R\)/.test(t), several: times.size > 1 };
+}
+const tzSec = (t, tz) => new Date(t).toLocaleString('fr-FR', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function readPhal(){
+  const p = parsePhal($('phal').value);
+  if (!p.n) { $('phalMsg').textContent = 'Aucun vaisseau reconnu.'; return false; }
+  const base = (CS.lastReport && CS.lastReport.units) || {};
+  CB.SHIPS.forEach(k => $('dU_' + k).value = (base[k] || 0) + (p.units[k] || 0));
+  if (!CS.lastReport) ['weap', 'shield', 'armour'].forEach(k => $('dT_' + k).value = val('aT_' + k)); // unknown: as high as yours, to be safe
+  CS.phal = p;
+  const f = OG.fmt, msgs = [`${f(p.n)} vaisseaux ajoutés au défenseur${CS.lastReport ? ', avec le rapport d\'espionnage de la planète' : ''}.`];
+  if (!CS.lastReport) msgs.push('Pas de rapport d\'espionnage : ses défenses ne sont pas comptées, et ses technologies sont mises au niveau des tiennes.');
+  if (p.several) msgs.push('Plusieurs flottes dans le texte : toutes ont été additionnées. Garde seulement celle qui t\'intéresse.');
+  $('phalMsg').textContent = msgs.join(' ');
+  return true;
+}
+function phalTiming(){
+  const box = $('phalTiming'), p = CS.phal; if (!box) return; if (!p || !p.at || !p.coords) { box.innerHTML = p ? '<p class="note">Ajoute l\'heure d\'arrivée et les coordonnées pour savoir quand partir.</p>' : ''; return; }
+  const res = CS.parsed || { research: {}, server: {} }, R = res.research || {}, S = settings(), src = srcById($('aPlanet').value);
+  const units = {}; CB.ATTACK_SHIPS.forEach(k => { const v = val('aU_' + k); if (v > 0) units[k] = v; });
+  if (!src || !Object.keys(units).length) { box.innerHTML = '<p class="note">Choisis ta flotte à gauche pour calculer l\'heure de départ.</p>'; return; }
+  const [g, sy, po] = p.coords.split(':').map(Number), fsp = (res.server && res.server.speedWar) || 1;
+  const v = Math.min(...Object.keys(units).filter(k => k !== 'EP').map(k => CB.shipSpeed(k, R, S.collector)).concat([Infinity]));
+  const d = OG.flight(src, { gal: g, sys: sy, pos: po }, v, fsp).d, now = Date.now(), land = p.at + 2000; // 2 s after his fleet lands
+  const rows = []; for (let pct = 100; pct >= 10; pct -= 10) { const sec = Math.round((10 + 3500 * (100 / pct) * Math.sqrt(10 * d / v)) / fsp), go = land - sec * 1000;
+    if (go > now + 30e3) rows.push({ pct, sec, go, fuel: CB.fleetFuel(units, d, pct, R, S.collector, fsp) }); }
+  const f = OG.fmt, warn = [];
+  if (!p.returning) warn.push('Cette flotte n\'est pas en retour (pas de « (R) ») : à cette heure-là, elle arrive sur sa cible, pas chez elle. Vérifie que ce sont bien les coordonnées où elle se pose.');
+  if (p.at < now) warn.push('Cette heure est déjà passée.');
+  box.innerHTML = `<p class="note" style="margin:8px 0 4px">Sa flotte se pose sur [${esc(p.coords)}] à <b>${tzSec(p.at, MY_TZ)}</b> à Hong Kong (serveur ${tzSec(p.at, SERVER_TZ)}). Pour arriver 2 secondes après, avec la flotte de gauche depuis ${esc(src.name)} :</p>
+    ${rows.length ? `<div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th>Vitesse</th><th>Vol</th><th>Lance à (Hong Kong)</th><th>Serveur</th><th>Deutérium</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${r.pct} %</td><td>${fmtDur(r.sec / 3600)}</td><td><b>${tzSec(r.go, MY_TZ)}</b></td><td>${tzSec(r.go, SERVER_TZ)}</td><td>${f(r.fuel)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="warnc">Trop tard : même à 100 %, ta flotte arriverait après qu\'il a pu repartir.</p>'}
+    <p class="note" style="margin:6px 0 0;font-size:12.5px">Lance à la seconde près : le jeu affiche l'heure d'arrivée sur l'écran d'envoi, vérifie qu'elle tombe 1 à 3 secondes après la sienne. Trop tôt, tu ne combats que la planète ; trop tard, il a pu la relancer. Il verra ton attaque arriver dès ton départ : plus le vol est long, plus il a le temps de préparer sa planète (défense, ressources mises à l'abri).</p>
+    ${warn.map(w => `<p class="warnc" style="margin:6px 0 0">${esc(w)}</p>`).join('')}`;
+}
 function readReport(auto){
   const r = CB.parseReport($('report').value);
   if (!r.found){ $('readMsg').textContent = 'Rien reconnu dans ce texte.'; return false; }
-  [...CB.SHIPS, ...CB.DEFS].forEach(k => $('dU_'+k).value = r.units[k] || 0);
+  [...CB.SHIPS, ...CB.DEFS].forEach(k => $('dU_'+k).value = (r.units[k] || 0) + (CS.phal && CS.phal.units[k] || 0)); // plus a fleet seen with the phalanx
   $('dR_m').value = r.res.m || 0; $('dR_c').value = r.res.c || 0; $('dR_d').value = r.res.d || 0; $('ipmABM').value = r.abm || 0;
   if (r.lootPct) $('lootPct').value = r.lootPct;
   const msgs = [`Rapport lu${r.player ? ' : ' + r.player : ''}${r.coords ? ' [' + r.coords + ']' : ''}.`];
@@ -2104,10 +2161,14 @@ function init(){
   $('aPlanet').addEventListener('change', () => { fillAttFleet(); if (CS.lastReport) ipmAdvise(); });
   $('aClear').onclick = () => { CB.ATTACK_SHIPS.forEach(k => $('aU_'+k).value = 0); $('aSrc').textContent = ''; };
   $('aAll').onclick = fillAttFleet;
-  $('dClear').onclick = () => { [...CB.SHIPS, ...CB.DEFS].forEach(k => $('dU_'+k).value = 0); ['dR_m','dR_c','dR_d','dT_weap','dT_shield','dT_armour'].forEach(id => $(id).value = 0); $('report').value=''; $('readMsg').textContent=''; CS.lastReport = null; };
+  $('dClear').onclick = () => { [...CB.SHIPS, ...CB.DEFS].forEach(k => $('dU_'+k).value = 0); ['dR_m','dR_c','dR_d','dT_weap','dT_shield','dT_armour'].forEach(id => $(id).value = 0); $('report').value=''; $('readMsg').textContent=''; CS.lastReport = null; CS.phal = null; $('phal').value = ''; $('phalMsg').textContent = ''; phalTiming(); };
   $('readReport').onclick = () => { if (readReport()) runSim(); };
   const pasteInto = async (id, after, msgId) => { try { const txt = await navigator.clipboard.readText(); if (!txt.trim()) throw new Error('vide'); $(id).value = txt; after(); } catch(e){ $(id).focus(); $(msgId).textContent = 'Collage automatique refusé par le navigateur : colle le texte dans la case (appui long ou Ctrl+V).'; } };
   $('pasteReport').onclick = () => pasteInto('report', () => { if (readReport()) runSim(); }, 'readMsg');
+  $('pastePhal').onclick = () => pasteInto('phal', () => { if (readPhal()) { runSim(); phalTiming(); } }, 'phalMsg');
+  $('readPhal').onclick = () => { if (readPhal()) { runSim(); phalTiming(); } };
+  $('aPlanet').addEventListener('change', phalTiming);
+  document.addEventListener('input', e => { if (e.target && /^aU_/.test(e.target.id)) phalTiming(); });
   $('pasteData').onclick = () => { $('inputPanel').open = true; pasteInto('data', run, 'copyMsg'); };
   $('pasteTop').onclick = async () => {
     try { const txt = await navigator.clipboard.readText();

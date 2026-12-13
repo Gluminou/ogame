@@ -38,7 +38,46 @@
   const msg = t => { q('[data-msg]').textContent = t; };
   q('[data-x]').onclick = () => { box.remove(); window.__ogExportRunning = false; };
 
+  // ---------- a phalanx window open in the game: export that fleet instead of the planets ----------
+  const readPhalanx = () => {
+    const dlg = [...document.querySelectorAll('.ui-dialog, .overlayDiv, [role="dialog"], #phalanxWrap, .phalanx')].find(d => d.offsetParent !== null && /capteurs|phalan/i.test(d.textContent || ''));
+    if (!dlg) return null;
+    const head = ((dlg.querySelector('.ui-dialog-title, h2, .title') || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    const html2txt = h => { const d = new DOMParser().parseFromString('<div>' + h + '</div>', 'text/html'); d.querySelectorAll('tr, br, div, li').forEach(e => e.append('\n')); return d.body.textContent; };
+    const rows = [...dlg.querySelectorAll('[data-arrival-time], tr.eventFleet, .eventFleet, tr.partnerInfo')];
+    const fleets = (rows.length ? rows : [dlg]).map(r => {
+      const at = +(r.getAttribute('data-arrival-time') || 0) * 1000;
+      // the ships are in a tooltip (title or data-tooltip-title), as HTML
+      const tips = [...r.querySelectorAll('[title], [data-tooltip-title], [data-title]'), r].map(e => e.getAttribute('data-tooltip-title') || e.getAttribute('title') || e.getAttribute('data-title') || '').filter(t => /\d/.test(t)).map(html2txt).join('\n');
+      const ships = [];
+      (tips + '\n' + r.innerText).split(/\n/).forEach(l => { const m = l.trim().match(/^([^\d:]{4,}?)\s*:\s*([\d.  ]+)$/); if (m && !/vaisseaux|munitions|m[ée]tal|cristal|deut/i.test(m[1])) ships.push(m[1].trim() + ': ' + m[2].replace(/\D/g, '')); });
+      const txt = r.innerText.replace(/\s+/g, ' ');
+      const coords = (txt.match(/\[\d+:\d+:\d+\]/g) || []);
+      const time = (txt.match(/\b\d{1,2}:\d{2}:\d{2}\b/) || [])[0] || '';
+      const mission = (txt.match(/(Expédition|Attaquer|Transporter|Stationner|Exploiter|Espionner|Coloniser|Recycler|Détruire|Attaque groupée|Garder)(?:\s*\(R\))?/i) || [''])[0];
+      return ships.length ? ['Flotte' + (at ? ': arrivee=' + at : time ? ': ' + time : ':') + (mission ? '; mission=' + mission : '') + (coords.length ? ' ' + coords.join(' ') : ''), ...ships].join('\n') : null;
+    }).filter(Boolean);
+    return fleets.length ? 'Phalange: ' + head + '\n' + fleets.join('\n\n') : '';
+  };
+  // the result in the box, with the copy and open buttons
+  const show = (text, note, pasteHint) => {
+    q('[data-out]').value = text; msg(note);
+    const cb = q('[data-copy]'), ob = q('[data-open]'); cb.disabled = ob.disabled = false;
+    cb.onclick = () => {
+      const ta = q('[data-out]'); let ok = false;
+      // iOS: select an editable textarea with setSelectionRange, then execCommand inside the tap
+      try { ta.readOnly = false; ta.focus(); ta.setSelectionRange(0, ta.value.length); ok = document.execCommand('copy'); } catch (e) {}
+      ta.readOnly = true; ta.blur();
+      if (ok) { q('[data-note]').textContent = 'Copié ! ' + (pasteHint || 'Ouvre l\'application et appuie sur « Coller mon export ».') + ''; return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { q('[data-note]').textContent = 'Copié !'; }, () => { q('[data-note]').textContent = 'Copie bloquée : appuie longuement dans le texte, « Tout sélectionner », puis « Copier ».'; ta.readOnly = false; ta.focus(); ta.setSelectionRange(0, ta.value.length); });
+      else q('[data-note]').textContent = 'Copie bloquée : appuie longuement dans le texte, « Tout sélectionner », puis « Copier ».';
+    };
+    ob.onclick = () => { const b64 = btoa(unescape(encodeURIComponent(text))); window.open(APP + '#import=' + encodeURIComponent(b64), '_blank'); };
+  };
+
   try {
+    const ph = readPhalanx();
+    if (ph) { show(ph, 'Rapport de phalange lu : colle-le dans l\'onglet Combat, « Intercepter une flotte vue à la phalange ».', 'Dans l\'onglet Combat, ouvre « Intercepter une flotte vue à la phalange » et colle.'); q('[data-open]').disabled = true; window.__ogExportRunning = false; return; }
     // ---------- planets ----------
     const planets = [...document.querySelectorAll('#planetList .smallplanet')].map(el => {
       const id = (el.id || '').replace(/\D/g, '');
@@ -187,19 +226,7 @@
     const offs = [...document.querySelectorAll('#officers a')].filter(a => /\bon\b/.test(a.className)).map(a => (a.className.match(/\b(commander|admiral|engineer|geologist|technocrat)\b/) || [])[1]).filter(Boolean);
     const head = 'Date export: ' + Date.now() + '\n' + (document.querySelector('#officers') ? 'Officiers actifs: ' + (offs.join(', ') || 'aucun') + '\n' : '');
     const text = head + '\n' + parts.join('\n');
-    q('[data-out]').value = text;
-    msg(`Export prêt : ${planets.length} planètes, ${done} pages lues.` + (diag.length ? ' À vérifier : ' + diag.join(' ; ') : ''));
-    const cb = q('[data-copy]'), ob = q('[data-open]'); cb.disabled = ob.disabled = false;
-    cb.onclick = () => {
-      const ta = q('[data-out]'); let ok = false;
-      // iOS: select an editable textarea with setSelectionRange, then execCommand inside the tap
-      try { ta.readOnly = false; ta.focus(); ta.setSelectionRange(0, ta.value.length); ok = document.execCommand('copy'); } catch (e) {}
-      ta.readOnly = true; ta.blur();
-      if (ok) { q('[data-note]').textContent = 'Copié ! Ouvre l\'application et appuie sur « Coller mon export ».'; return; }
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => { q('[data-note]').textContent = 'Copié !'; }, () => { q('[data-note]').textContent = 'Copie bloquée : appuie longuement dans le texte, « Tout sélectionner », puis « Copier ».'; ta.readOnly = false; ta.focus(); ta.setSelectionRange(0, ta.value.length); });
-      else q('[data-note]').textContent = 'Copie bloquée : appuie longuement dans le texte, « Tout sélectionner », puis « Copier ».';
-    };
-    ob.onclick = () => { const b64 = btoa(unescape(encodeURIComponent(text))); window.open(APP + '#import=' + encodeURIComponent(b64), '_blank'); };
+    show(text, `Export prêt : ${planets.length} planètes, ${done} pages lues.` + (diag.length ? ' À vérifier : ' + diag.join(' ; ') : ''));
   } catch (e) { msg('Erreur : ' + e.message); }
   window.__ogExportRunning = false;
 })();
