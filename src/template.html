@@ -199,9 +199,10 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
       <h2>Fleetsave</h2>
       <p class="note" style="margin:6px 0 10px">Une flotte en vol ne peut pas être attaquée. Pars de ta lune si tu en as une : la phalange ne voit ni les lunes ni les champs de débris. Emporte tes ressources dans la soute.</p>
       <div class="settings">
-        <label>Départ<select id="fsFrom"></select></label>
-        <label>Absence (heures)<input type="number" id="fsH" min="1" max="72" step="0.5" value="8"></label>
-        <label>Mission<select id="fsMis"><option value="harvest">Recyclage d'un champ de débris (recycleurs requis)</option><option value="deploy">Stationnement vers ta planète la plus proche, puis rappel</option></select></label>
+        <label>Partir de<select id="fsFrom"></select></label>
+        <label>Heure de départ (serveur)<input type="time" id="fsT0" placeholder="maintenant"></label>
+        <label>Retour souhaité (serveur)<input type="time" id="fsT1" value="07:00"></label>
+        <label>Mission<select id="fsMis"><option value="transport">Transport vers une de tes planètes (aller et retour)</option><option value="harvest">Recyclage d'un champ de débris (recycleurs requis)</option></select></label>
       </div>
       <div id="fsOut" style="margin-top:10px"></div>
     </div>
@@ -395,7 +396,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.18.6";
+const APP_RELEASE="1.19.0";
 const APP_DATE="2026-12-13";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -1557,6 +1558,14 @@ function flAlts(id){
   return `<div class="note" style="font-size:12px;margin-top:2px">${alts.length ? `Autres options : ${alts.join(' ; ')}.` : ''}${no.length ? ` Ne gagnent pas pour un coût raisonnable : ${no.join(', ')}.` : ''}${id.loss != null ? ` Option retenue : coût ${f(id.cost)}, pertes ${f(id.loss)}${id.oneShot ? '' : ' par raid'}.` : ''}</div>`;
 }
 // fleetsave: speed and destination so that the fleet is back just after you are; fuel; what the hold can take along
+// OGame's French servers run on Paris time (checked: a flight launched at 05:17 UTC arrived at 06:18 in the game)
+const SERVER_TZ = 'Europe/Paris';
+function srvOffset(t){ const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: SERVER_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  .formatToParts(new Date(t)).forEach(x => o[x.type] = +x.value); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second) - Math.floor(t / 1000) * 1000; }
+// "HH:MM" on the server clock -> the next such moment at or after `from` (ms)
+function srvNext(hhmm, from){ const [h, m] = String(hhmm).split(':').map(Number); if (isNaN(h)) return null; const off = srvOffset(from), loc = new Date(from + off);
+  let t = Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate(), h, m) - off; while (t < from - 60e3) t += 864e5; return t; }
+const srvTime = (t, day) => new Date(t).toLocaleString('fr-FR', Object.assign({ timeZone: SERVER_TZ, hour: '2-digit', minute: '2-digit' }, day ? { weekday: 'short' } : {}));
 function renderFleetsave(){
   const out = $('fsOut'), sel = $('fsFrom'); if (!out || !sel) return;
   const res = CS.parsed; if (!res) { out.innerHTML = ''; return; }
@@ -1566,30 +1575,38 @@ function renderFleetsave(){
   if (prev && sel.querySelector(`option[value="${prev}"]`)) sel.value = prev;
   const p = srcById(sel.value); if (!p) { out.innerHTML = '<p class="note">Aucune flotte à mettre à l\'abri.</p>'; return; }
   const units = {}; CB.ATTACK_SHIPS.forEach(k => { if (p.b[SHIPKEY[k]] > 0) units[k] = p.b[SHIPKEY[k]]; });
-  const H = Math.max(1, +$('fsH').value || 8), mis = $('fsMis').value;
-  if (mis === 'harvest' && !units.Rec) { out.innerHTML = `<p class="warnc">Pas de recycleur ${p.isMoon ? 'sur la lune' : 'sur cette planète'} : la mission recyclage est impossible. Envoie quelques recycleurs avec la flotte, ou choisis le stationnement.</p>`; return; }
+  const mis = $('fsMis').value, now = Date.now();
+  if (mis === 'harvest' && !units.Rec) { out.innerHTML = `<p class="warnc">Pas de recycleur ${p.isMoon ? 'sur la lune' : 'sur cette planète'} : la mission recyclage est impossible. Envoie quelques recycleurs avec la flotte, ou choisis le transport.</p>`; return; }
+  // the times are on the server clock; the departure defaults to now
+  const t0 = $('fsT0').value ? srvNext($('fsT0').value, now) : now, t1 = srvNext($('fsT1').value || '07:00', t0 + 30 * 60e3);
+  const want = (t1 - t0) / 3600e3;
   const v = Math.min(...Object.keys(units).map(k => CB.shipSpeed(k, R, S.collector)));
   const [g, s, pos] = (p.coords || '1:1:1').split(':').map(Number);
-  const trip = (d, pct) => { // same formula as the flight times (checked in game), slower at lower speed
-    const h1 = (10 + 3500 * Math.sqrt(10 * d / v)) / fsp / 3600 * (100 / pct);
-    const fuel = Math.round(1 + Object.entries(units).reduce((a, [k, n]) => a + n * (CB.FUEL[k] || 0), 0) * d / 35000 * (pct / 100 + 1) ** 2);
-    return { h: 2 * h1, fuel: 2 * fuel }; };
-  // destinations: a debris field in the same system, then a few systems away; or your nearest planet for a deployment
+  const leg = (d, pct) => (10 + 3500 * Math.sqrt(10 * d / v) * (100 / pct)) / fsp / 3600; // one way, the game's formula at pct % speed
+  const fuelOf = (d, pct) => Math.round(1 + Object.entries(units).reduce((a, [k, n]) => a + n * (CB.FUEL[k] || 0), 0) * d / 35000 * (pct / 100 + 1) ** 2);
+  // destinations: your other planets and moons (transport: out and back, no recall), or debris fields at set distances
   let dests;
-  if (mis === 'harvest') dests = [{ lab: 'champ de débris du même système', d: 1005 }, ...[1, 3, 10, 30].map(n => ({ lab: `champ de débris à ${n} système${n > 1 ? 's' : ''}`, d: 2700 + 95 * n }))];
-  else dests = res.planets.filter(q => q.coords && q.name !== (p.isMoon ? '' : p.name)).map(q => { const [g2, s2, p2] = q.coords.split(':').map(Number);
-      const d = g2 !== g ? 20000 * Math.abs(g2 - g) : s2 !== s ? 2700 + 95 * Math.abs(s2 - s) : p2 !== pos ? 1000 + 5 * Math.abs(p2 - pos) : 5; return { lab: `stationnement vers ${q.name}, rappel à mi-chemin`, d }; }).sort((a, b) => a.d - b.d).slice(0, 4);
-  const rows = [];
-  dests.forEach(o => { let best = null; for (let pct = 100; pct >= 10; pct -= 10) { const tr = trip(o.d, pct); if (tr.h >= H) { best = Object.assign(tr, { pct }); break; } }
-    if (!best) { const tr = trip(o.d, 10); best = Object.assign(tr, { pct: 10, short: true }); } rows.push(Object.assign({}, o, best)); });
-  const ok = rows.filter(r => !r.short).sort((a, b) => a.fuel - b.fuel);
+  if (mis === 'harvest') dests = [{ lab: 'champ de débris du même système', d: 1005 }, ...[1, 3, 10, 30, 100].map(n => ({ lab: `champ de débris à ${n} système${n > 1 ? 's' : ''}`, d: 2700 + 95 * n }))];
+  else dests = [...res.planets, ...(res.moons || [])].filter(q => q !== p && q.coords).map(q => { const [g2, s2, p2] = q.coords.split(':').map(Number);
+      const d = g2 !== g ? 20000 * Math.abs(g2 - g) : s2 !== s ? 2700 + 95 * Math.abs(s2 - s) : p2 !== pos ? 1000 + 5 * Math.abs(p2 - pos) : 5; return { lab: `${q.name} [${q.coords}]`, d }; });
+  // every destination at every speed: the one back just after the time you want, the cheapest in deuterium if two are as close
+  const opts = []; dests.forEach(o => { for (let pct = 100; pct >= 10; pct -= 10) { const h = 2 * leg(o.d, pct); opts.push(Object.assign({}, o, { pct, h, back: t0 + h * 3600e3, fuel: 2 * fuelOf(o.d, pct) })); } });
+  const late = opts.filter(o => o.back >= t1).sort((a, b) => (a.back - b.back) || (a.fuel - b.fuel));
+  const early = opts.filter(o => o.back < t1).sort((a, b) => (b.back - a.back) || (a.fuel - b.fuel));
+  const shown = (late.length ? late.slice(0, 5) : []).concat(late.length ? [] : early.slice(0, 3));
+  // within half an hour of the closest, the one that burns the least deuterium
+  const best = late.length ? late.filter(o => o.back - late[0].back <= 30 * 60e3).sort((a, b) => a.fuel - b.fuel)[0] : null;
+  if (best && shown.indexOf(best) < 0) shown.unshift(best);
   const cap = CB.cargoOf ? CB.cargoOf(units, R, S) : Object.entries(units).reduce((a, [k, n]) => a + n * ((CB.U[k][6] || 0) * (1 + 0.05 * (R.rHyper || 0) + (S.collector && (k === 'LC' || k === 'SC') ? 0.25 : 0))), 0);
   const st = p.stock || {}, stock = (st.m || 0) + (st.c || 0) + (st.d || 0);
-  const back = r => { const d = new Date(Date.now() + r.h * 3600e3); return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
-  out.innerHTML = `<div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">Destination</th><th>Vitesse</th><th>Retour dans</th><th>Retour à</th><th>Deutérium</th></tr></thead><tbody>
-    ${rows.map(r => `<tr${ok[0] === r ? ' style="background:rgba(34,197,94,.10)"' : ''}><td style="text-align:left">${esc(r.lab)}${ok[0] === r ? ' <b class="ok">conseillé</b>' : ''}</td><td>${r.pct} %</td><td class="${r.short ? 'warnc' : ''}">${fmtDur(r.h)}${r.short ? ' (trop court)' : ''}</td><td>${back(r)}</td><td>${f(r.fuel)}</td></tr>`).join('')}</tbody></table></div>
-    <p class="note" style="margin:8px 0 0;font-size:12.5px">Flotte de ${esc(p.name)} : ${Object.entries(units).map(([k, n]) => `${f(n)} ${esc(unitName(k, n))}`).join(', ')}. Soute : ${f(cap)}${stock ? `, pour ${f(stock)} de ressources sur place${cap >= stock ? ' : tout tient, emporte-les.' : ' : charge en priorité le deutérium et le cristal.'}` : '.'}
-    ${mis === 'deploy' ? ' Rappelle la flotte à la moitié du trajet affiché : elle rentre au point de départ. Un stationnement vers une planète reste visible si sa cible est observée à la phalange : pars de la lune si tu peux.' : ' Le retour se fait sur ton point de départ ; choisis un champ de débris réel dans la vue galaxie, à la distance indiquée.'} Varie l'heure et la destination d'un soir à l'autre.</p>`;
+  const gap = o => { const m = Math.round((o.back - t1) / 60e3); return m >= 0 ? (m < 60 ? `+${m} min` : `+${fmtDur(m / 60)}`) : `${m > -60 ? m + ' min' : '-' + fmtDur(-m / 60)}`; };
+  out.innerHTML = `<p class="note" style="margin:0 0 8px">Heure du serveur : <b>${srvTime(now)}</b> (Paris). Départ ${$('fsT0').value ? `à <b>${srvTime(t0, true)}</b>` : '<b>maintenant</b>'}, retour voulu à <b>${srvTime(t1, true)}</b> : ${fmtDur(want)} d'absence.</p>
+    <div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">${mis === 'harvest' ? 'Destination' : 'Transport vers'}</th><th>Vitesse</th><th>Aller</th><th>Arrivée là-bas</th><th>Retour (serveur)</th><th>Écart</th><th>Deutérium</th></tr></thead><tbody>
+    ${shown.map(r => `<tr${r === best ? ' style="background:rgba(34,197,94,.10)"' : ''}><td style="text-align:left">${esc(r.lab)}${r === best ? ' <b class="ok">conseillé</b>' : ''}</td><td>${r.pct} %</td><td>${fmtDur(r.h / 2)}</td><td>${srvTime(t0 + r.h / 2 * 3600e3, true)}</td><td><b>${srvTime(r.back, true)}</b></td><td class="${r.back < t1 ? 'warnc' : ''}">${gap(r)}</td><td>${f(r.fuel)}</td></tr>`).join('')}</tbody></table></div>
+    ${best && best.back - t1 > 45 * 60e3 && t1 - best.h * 3600e3 > now + 5 * 60e3 ? `<p class="note" style="margin:8px 0 0">Pour rentrer pile à ${srvTime(t1)} avec ce trajet, lance-le à <b>${srvTime(t1 - best.h * 3600e3, true)}</b>.</p>` : ''}
+    ${best ? '' : `<p class="warnc" style="margin:8px 0 0">Aucun trajet ne dure assez longtemps : même au plus lent, ta flotte rentre avant l'heure voulue. ${mis === 'transport' ? 'Choisis le recyclage d\'un champ de débris lointain, ou ' : ''}lance-la plus tard.</p>`}
+    <p class="note" style="margin:8px 0 0;font-size:12.5px">Flotte de ${esc(p.name)} : ${Object.entries(units).map(([k, n]) => `${f(n)} ${esc(unitName(k, n))}`).join(', ')}. Soute : ${f(cap)}${stock ? `, pour ${f(stock)} de ressources sur place${cap >= stock ? ' : tout tient.' : ' : charge en priorité le deutérium et le cristal.'}` : '.'}
+    ${mis === 'transport' ? ' Pas de rappel : la flotte va jusqu\'à la planète et rentre seule. Attention, les ressources chargées sont déposées à l\'arrivée et y restent pillables : n\'emporte que ce dont cette planète a besoin (onglet Empire), et préfère une destination hors de portée de la phalange des joueurs qui t\'attaquent, car l\'arrivée et le départ du retour y sont visibles.' : ' Le retour se fait sur ton point de départ ; choisis un champ de débris réel dans la vue galaxie, à la distance indiquée.'} Varie l'heure et la destination d'un soir à l'autre.</p>`;
 }
 async function renderFleet(force){
   try { renderFleetsave(); } catch (e) { $('fsOut').innerHTML = '<p class="note">' + esc(e.message) + '</p>'; }
@@ -2108,7 +2125,9 @@ function init(){
   $('tgProbes').addEventListener('change', () => store.set('og_probes', String(probesSent())));
   $('tgFrom').addEventListener('change', () => store.set('og_tgsrc', $('tgFrom').value));
   ['tgFrom','tgMinWin','tgDebris','tgProbes'].forEach(id => $(id).addEventListener('change', renderTargets));
-  ['fsFrom', 'fsH', 'fsMis'].forEach(id => $(id).addEventListener(id === 'fsH' ? 'input' : 'change', renderFleetsave));
+  // the fleetsave fields are kept from one evening to the next
+  try { const v = JSON.parse(store.get('og_fsview') || '{}'); if (v.t1) $('fsT1').value = v.t1; if (v.mis && $('fsMis').querySelector(`option[value="${v.mis}"]`)) $('fsMis').value = v.mis; } catch (e) {}
+  ['fsFrom', 'fsT0', 'fsT1', 'fsMis'].forEach(id => $(id).addEventListener(id[2] === 'T' ? 'input' : 'change', () => { store.set('og_fsview', JSON.stringify({ t1: $('fsT1').value, mis: $('fsMis').value })); renderFleetsave(); }));
   $('flFrom').addEventListener('change', () => renderFleet()); $('flAge').addEventListener('change', () => { store.set('og_flage', $('flAge').value); renderFleet(); }); { const a = store.get('og_flage'); if (a != null) $('flAge').value = a; } $('flRedo').onclick = () => renderFleet(true);
   ['exTop1','exFrom','exMult','exSlots'].forEach(id => $(id).addEventListener('change', () => { store.set('og_exp', JSON.stringify({ top1: $('exTop1').value, mult: $('exMult').value, slots: $('exSlots').value })); renderExpe(); }));
   loadExp();

@@ -1,10 +1,10 @@
 {
-  "v": "202612131327",
-  "version": "1.18.6",
+  "v": "202612131340",
+  "version": "1.19.0",
   "date": "2026-12-13",
   "notes": [
-    "Recherche : l'astrophysique est comptée au prix complet de la prochaine planète (les deux niveaux), les recherches abordables passent donc avant au lieu de laisser le laboratoire attendre",
-    "Recherche : armes, bouclier et protection montent ensemble jusqu'au plus haut des trois ; hyperespace jusqu'au niveau 12 (soute)",
-    "Recherche : la prochaine planète reste affichée sous le plan, avec son coût en jours de pot"
+    "Fleetsave : toutes les heures sont celles du serveur OGame (Paris), plus celles de ton téléphone",
+    "Fleetsave : indique l'heure de départ et l'heure de retour voulues ; l'app choisit la destination et la vitesse qui rentrent juste après, la moins chère en deutérium à une demi-heure près",
+    "Fleetsave : missions de transport aller et retour vers tes planètes, sans rappel (le stationnement avec rappel est retiré)"
   ]
 }
