@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.18.5",
+    "date": "2026-12-13",
+    "notes": [
+      "Cibles : menu « Joueur » pour n'afficher que les rapports d'un joueur, classés de A à Z avec le nombre de ses planètes espionnées"
+    ]
+  },
+  {
     "version": "1.18.4",
     "date": "2026-12-08",
     "notes": [

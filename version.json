@@ -1,10 +1,8 @@
 {
-  "v": "202612081209",
-  "version": "1.18.4",
-  "date": "2026-12-08",
+  "v": "202612130206",
+  "version": "1.18.5",
+  "date": "2026-12-13",
   "notes": [
-    "Cibles : les flottes calculées sont gardées dans IndexedDB et non plus dans le stockage du navigateur partagé par toutes tes apps, trop petit pour elles : elles ne sont plus recalculées à chaque visite",
-    "Cibles : passer de la lune à sa planète (ou l'inverse) comme point de départ ne relance plus le calcul, et le départ choisi est retenu",
-    "Cibles : le calcul utilise tous les cœurs disponibles"
+    "Cibles : menu « Joueur » pour n'afficher que les rapports d'un joueur, classés de A à Z avec le nombre de ses planètes espionnées"
   ]
 }

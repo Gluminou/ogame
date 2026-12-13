@@ -1438,9 +1438,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.18.4";
-const APP_DATE="2026-12-08";
-const APP_VERSION="202612081209"; // stamped by tools/build.js; update checks live in updates.js
+const APP_RELEASE="1.18.5";
+const APP_DATE="2026-12-13";
+const APP_VERSION="202612130206"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2509,6 +2509,7 @@ function renderTargets(){
     if (F.ok && !e.ok) return false; if (F.pos && (e.unknown || !(e.gain > 0))) return false; if (F.noRaid && x.raid) return false;
     if (F.age && now - x.tg.at > F.age * 3600000) return false; if (F.loot && (e.lootWant || 0) < F.loot) return false; if (F.noUnknown && e.unknown) return false;
     if (F.zone) { const m = String(e.r.coords || '').match(/(\d+):(\d+):/); if (!m || F.zone !== m[1] + ':' + Math.floor((+m[2] - 1) / 10)) return false; }
+    if (F.player && (e.r.player || '?') !== F.player) return false;
     if (q && !((e.r.player || '').toLowerCase().includes(q) || (e.r.coords || '').includes(q))) return false; return true; });
   const vf = val[P.col] || val.perH, tie = (a, b) => (val.perH(b) ?? -1e18) - (val.perH(a) ?? -1e18);
   shown.sort((a, b) => { const va = vf(a), vb = vf(b); if (va == null || vb == null) return va == null && vb == null ? tie(a, b) : va == null ? 1 : -1;
@@ -2526,13 +2527,18 @@ function renderTargets(){
       const cells = [['Rapport', repCell(x)], ['Butin', f(e.lootWant)], ['Défense', defCell(e)]].concat(e.unknown ? [['Victoire', '<b class="warnc">À resonder</b>']] :
         [['Victoire', winCell(e)], ['Gain net', gainCell(e)], ['Gain / h', e.ok ? f(e.perH) : '–']]).concat(x.raid ? [['Dernier raid', raidCell(x)]] : []);
       return `<div class="tgc"><div class="hd"><div>${name(e)}</div><div class="btns">${btn(x, i)}</div></div><div class="grid3">${cells.map(([l, v]) => `<div><span>${l}</span>${v}</div>`).join('')}</div></div>`; }).join('') + '</div>';
-  const nF = ['ok', 'pos', 'noRaid', 'age', 'loot', 'noUnknown', 'zone'].filter(k => F[k]).length + (q ? 1 : 0);
+  const nF = ['ok', 'pos', 'noRaid', 'age', 'loot', 'noUnknown', 'zone', 'player'].filter(k => F[k]).length + (q ? 1 : 0);
+  // every player with a report, A to Z, with how many of their planets you have
+  const players = {}; rows.forEach(x => { const n = x.e.r.player || '?'; players[n] = (players[n] || 0) + 1; });
+  const plList = Object.keys(players).sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }));
+  if (F.player && !players[F.player]) plList.unshift(F.player);
   const zoneTag = F.zone ? (([g, b]) => `<button class="ghost" id="tgZoneX" style="padding:5px 10px;font-size:13px">Zone ${g}:${+b * 10 + 1}-${+b * 10 + 10} ✕</button>`)(F.zone.split(':')) : '';
   const opt = (id, cur, list) => `<select id="${id}" style="padding:5px 8px;font-size:13px">${list.map(([v, l]) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const chk = (k, l) => `<label class="chk" style="font-size:13px;margin:0"><input type="checkbox" data-f="${k}"${F[k] ? ' checked' : ''}> ${l}</label>`;
   const bar = `<div class="tgsort" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px">
     <span class="tg-sortm" style="gap:6px;align-items:center"><span class="note">Trier :</span>${opt('tgCol', P.col, COLS.map(([c, l]) => [c, l]))}<button class="ghost" id="tgDir" style="padding:5px 10px;font-size:13px" aria-label="Inverser l'ordre">${P.dir > 0 ? '▲' : '▼'}</button></span>
     <button class="${nF ? '' : 'ghost'}" id="tgFiltBtn" style="padding:6px 12px;font-size:13px">Filtres${nF ? ` (${nF})` : ''}</button>
+    <select id="tgFPlayer" aria-label="Joueur" style="padding:5px 8px;font-size:13px;max-width:220px"><option value="">Tous les joueurs</option>${plList.map(n => `<option value="${esc(n)}"${F.player === n ? ' selected' : ''}>${esc(n)} (${players[n] || 0})</option>`).join('')}</select>
     ${zoneTag}<span class="note" style="font-size:12px">${shown.length === all ? all + ' cible' + (all > 1 ? 's' : '') : `${shown.length} sur ${all}`}</span>
     <button class="${moved ? '' : 'ghost'}" id="tgRedo" style="padding:6px 12px;font-size:13px;margin-left:auto" title="Refaire tous les calculs avec ta flotte actuelle">Recalculer</button>
     ${moved ? `<span class="warnc" style="flex-basis:100%;font-size:12px">Ta flotte ou tes missiles ont changé depuis le calcul de ${moved} cible${moved > 1 ? 's' : ''}. « Recalculer » met les résultats à jour.</span>` : ''}
@@ -2555,6 +2561,7 @@ function renderTargets(){
   $('tgOut').querySelectorAll('[data-f]').forEach(c => c.onchange = () => { F[c.dataset.f] = c.checked; save(); });
   $('tgFAge').onchange = () => { F.age = +$('tgFAge').value; save(); };
   $('tgFLoot').onchange = () => { F.loot = +$('tgFLoot').value; save(); };
+  $('tgFPlayer').onchange = () => { F.player = $('tgFPlayer').value; save(); };
   let qt; $('tgFQ').oninput = () => { clearTimeout(qt); qt = setTimeout(() => { F.q = $('tgFQ').value; const pos = $('tgFQ').selectionStart; save(); const el = $('tgFQ'); el.focus(); try { el.setSelectionRange(pos, pos); } catch(e){} }, 300); };
   if ($('tgFReset')) $('tgFReset').onclick = () => { P.f = {}; save(); };
   const rowsOut = shown;
