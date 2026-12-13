@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.18.6",
+    "date": "2026-12-13",
+    "notes": [
+      "Recherche : l'astrophysique est comptée au prix complet de la prochaine planète (les deux niveaux), les recherches abordables passent donc avant au lieu de laisser le laboratoire attendre",
+      "Recherche : armes, bouclier et protection montent ensemble jusqu'au plus haut des trois ; hyperespace jusqu'au niveau 12 (soute)",
+      "Recherche : la prochaine planète reste affichée sous le plan, avec son coût en jours de pot"
+    ]
+  },
+  {
     "version": "1.18.5",
     "date": "2026-12-13",
     "notes": [

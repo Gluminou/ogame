@@ -156,7 +156,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
       <p class="note" id="rHost" style="margin:10px 0 0"></p>
     </div>
     <div class="panel" style="padding:0"><div id="rOut"></div></div>
-    <p class="note">Ordre choisi : l'astrophysique jusqu'à la prochaine planète, la technologie plasma quand elle s'amortit à peu près aussi vite que tes mines, puis, de la moins chère à la plus chère (avec un léger avantage aux plus utiles), ordinateur 10, espionnage 10, hyperespace 8 et le Réseau de recherche, armes, bouclier et protection 10, énergie 10, réacteurs, laser 12. Une recherche n'est lancée que si le pot peut la payer en moins de 2 jours. Le laboratoire de la planète de recherche monte jusqu'au niveau 10 dans son plan de construction (prérequis du Réseau). Les effets des recherches sur la production ne sont pas recalculés dans le plan.</p>
+    <p class="note">Ordre choisi : de la moins chère à la plus chère, avec un avantage aux plus utiles. La technologie plasma passe quand elle s'amortit à peu près aussi vite que tes mines. L'astrophysique est comptée au prix complet de la prochaine planète (les deux niveaux), donc une recherche abordable passe avant. Ensuite : ordinateur 10, espionnage 10, hyperespace 12 (soute) et le Réseau de recherche, armes, bouclier et protection montés ensemble jusqu'au plus haut des trois, énergie 10, réacteurs, laser 12. Une recherche n'est lancée que si le pot peut la payer en moins de 2 jours. Le laboratoire de la planète de recherche monte jusqu'au niveau 10 dans son plan de construction (prérequis du Réseau). Les effets des recherches sur la production ne sont pas recalculés dans le plan.</p>
   </section>
 
   <section id="view-vue" class="hidden">
@@ -544,7 +544,7 @@ const OG = (() => {
     rPlasma: [null, 0.6, 'production de tout l\'empire'],
     rComp: [10, 0.8, '+1 flotte en vol par niveau ; le niveau 10 débloque l\'usine de nanites'],
     rEsp: [10, 0.8, 'voir flotte et défense des joueurs mieux équipés que toi'],
-    rHyper: [8, 0.9, 'prérequis du Réseau de recherche, +5 % de soute par niveau'],
+    rHyper: [12, 0.9, '+5 % de soute par niveau pour tous tes vaisseaux (raids, transports), prérequis du Réseau de recherche'],
     rIRN: [1, 0.6, 'relie un 2e laboratoire niveau 10 : recherches plus rapides'],
     rWeap: [10, 1, 'dégâts de ta flotte et de ta défense'], rShield: [10, 1, 'boucliers de ta flotte et de ta défense'], rArmour: [10, 1, 'coque de ta flotte et de ta défense'],
     rEnergy: [10, 1, 'centrales à fusion, prérequis'], rComb: [10, 1.2, 'vitesse des transporteurs et chasseurs légers'], rImp: [7, 1.2, 'vitesse des croiseurs et chasseurs lourds'],
@@ -557,9 +557,13 @@ const OG = (() => {
       const lvl = (R[k] || 0) + 1; let [target, w, why] = RTARGET[k];
       if (k === 'rAstro') target = (R.rAstro || 0) % 2 ? (R.rAstro || 0) + 2 : (R.rAstro || 0) + 1;
       if (k === 'rPlasma') { const pb = ctx.plasmaPayback(lvl); if (!(pb <= 3 * ctx.minePayback)) continue; target = lvl; why = `production de tout l'empire, amortie en ${fmtH(pb)}`; }
+      // weapons, shields and armour go up together, to the highest of the three (a fleet is as strong as its weakest)
+      if (k === 'rWeap' || k === 'rShield' || k === 'rArmour') target = Math.max(target, R.rWeap || 0, R.rShield || 0, R.rArmour || 0);
       if (lvl > target) continue;
       if (!Object.entries(RREQ[k]).every(([q, l]) => (q === 'lab' ? ctx.lab : (R[q] || 0)) >= l)) continue;
-      const cc = cost[k](lvl); if (ctx.filter && !ctx.filter(cc)) continue; const score = msu(cc) * w * (k === 'rAstro' && lvl % 2 === 0 ? 0.5 : 1);
+      const cc = cost[k](lvl); if (ctx.filter && !ctx.filter(cc)) continue;
+      // an even astrophysics level gives no planet by itself: it is weighed with the next one, the whole price of the planet
+      const score = (k === 'rAstro' && lvl % 2 === 0 ? msu(cc) + msu(cost[k](lvl + 1)) : msu(cc)) * w;
       if (!best || score < best.score) best = { key: k, lvl, cost: cc, score, name: `${RNAMES[k]} ${lvl}`, why };
     }
     return best;
@@ -1021,6 +1025,9 @@ const OG = (() => {
     const rsim = planets.length ? simulateResearch(R, rctx, pot0, potProd, labAt, rSpeed, H) : { steps: [] };
     out.researchHost = planets[hostIdx] ? { name: planets[hostIdx].name, lab: lab0, speed: rSpeed, irn: R.rIRN || 0, share, potProd, pot0 } : null;
     out.researchSteps = rsim.steps;
+    // the next planet, when the plan leaves it for later: what it costs, in days of the research pot
+    if (!rsim.steps.some(x => x.key === 'rAstro')) { const pm = c => c[0] + c[1] * S.ratioC + c[2] * S.ratioD, day = pm(potProd) * 24;
+      out.researchAstro = { from: ast + 1, to: nextOdd, planet: maxPl + 1, cost: astroCost, days: day > 0 ? pm(astroCost) / day : null }; }
     // the Planètes tab shows the same building order as the plan: first steps of the plan, with the explanations of the matching recommendations
     const WHY = { mine: 'Meilleure rentabilité de la planète après les étapes précédentes.', storage: 'Le hangar sera plein avant que tu aies de quoi lancer la suite : monte-le pour ne pas perdre de production.', 'storage-size': 'La construction suivante coûte plus que ce que le hangar peut contenir.', energy: 'La construction précédente consomme plus d\'énergie que tu n\'en produis.', robots: 'Presque gratuit à ce niveau et accélère toutes les constructions de la colonie.', infra: 'Coûte moins que la prochaine mine et accélère toutes les constructions suivantes.' };
     out.planets.forEach((x, i) => {
@@ -1438,9 +1445,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.18.5";
+const APP_RELEASE="1.18.6";
 const APP_DATE="2026-12-13";
-const APP_VERSION="202612130206"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612131327"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2008,6 +2015,8 @@ function renderResearch(res){
   const S = res.researchSteps || [];
   $('rOut').innerHTML = S.length ? `<table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">Recherche</th><th>Début</th><th>Durée</th><th>Coût</th></tr></thead><tbody>${S.map(s => `<tr><td style="text-align:left;white-space:normal"><b>${esc(s.name)}</b><br><span class="note" style="font-size:11.5px">${esc(s.why || '')}</span></td><td>${s.start < 0.02 ? 'maintenant' : hm(new Date(now + s.start * 3600000))}</td><td>${fmtDur(s.end - s.start)}</td><td style="white-space:normal">${esc(OG.fmtCost(s.cost))}</td></tr>`).join('')}</tbody></table>`
     : '<p class="note" style="padding:12px 14px">Aucune recherche finançable sur l\'horizon du plan avec ce pot. Augmente la part de production pour la recherche.</p>';
+  const A = res.researchAstro;
+  if (A) $('rOut').innerHTML += `<p class="note" style="padding:10px 14px;margin:0">Plus tard : <b>astrophysique ${A.from === A.to ? A.to : A.from + ' puis ' + A.to}</b> pour ta planète n°${A.planet}. Elle coûte ${OG.fmtCost(A.cost)}${A.days ? `, soit environ ${Math.round(A.days * 10) / 10} jours de tout ton pot de recherche` : ''}. Les recherches abordables passent avant : ton laboratoire travaille au lieu d'attendre que le pot se remplisse.</p>`;
 }
 
 // ---------- Combat tab ----------

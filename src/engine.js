@@ -151,7 +151,7 @@ const OG = (() => {
     rPlasma: [null, 0.6, 'production de tout l\'empire'],
     rComp: [10, 0.8, '+1 flotte en vol par niveau ; le niveau 10 débloque l\'usine de nanites'],
     rEsp: [10, 0.8, 'voir flotte et défense des joueurs mieux équipés que toi'],
-    rHyper: [8, 0.9, 'prérequis du Réseau de recherche, +5 % de soute par niveau'],
+    rHyper: [12, 0.9, '+5 % de soute par niveau pour tous tes vaisseaux (raids, transports), prérequis du Réseau de recherche'],
     rIRN: [1, 0.6, 'relie un 2e laboratoire niveau 10 : recherches plus rapides'],
     rWeap: [10, 1, 'dégâts de ta flotte et de ta défense'], rShield: [10, 1, 'boucliers de ta flotte et de ta défense'], rArmour: [10, 1, 'coque de ta flotte et de ta défense'],
     rEnergy: [10, 1, 'centrales à fusion, prérequis'], rComb: [10, 1.2, 'vitesse des transporteurs et chasseurs légers'], rImp: [7, 1.2, 'vitesse des croiseurs et chasseurs lourds'],
@@ -164,9 +164,13 @@ const OG = (() => {
       const lvl = (R[k] || 0) + 1; let [target, w, why] = RTARGET[k];
       if (k === 'rAstro') target = (R.rAstro || 0) % 2 ? (R.rAstro || 0) + 2 : (R.rAstro || 0) + 1;
       if (k === 'rPlasma') { const pb = ctx.plasmaPayback(lvl); if (!(pb <= 3 * ctx.minePayback)) continue; target = lvl; why = `production de tout l'empire, amortie en ${fmtH(pb)}`; }
+      // weapons, shields and armour go up together, to the highest of the three (a fleet is as strong as its weakest)
+      if (k === 'rWeap' || k === 'rShield' || k === 'rArmour') target = Math.max(target, R.rWeap || 0, R.rShield || 0, R.rArmour || 0);
       if (lvl > target) continue;
       if (!Object.entries(RREQ[k]).every(([q, l]) => (q === 'lab' ? ctx.lab : (R[q] || 0)) >= l)) continue;
-      const cc = cost[k](lvl); if (ctx.filter && !ctx.filter(cc)) continue; const score = msu(cc) * w * (k === 'rAstro' && lvl % 2 === 0 ? 0.5 : 1);
+      const cc = cost[k](lvl); if (ctx.filter && !ctx.filter(cc)) continue;
+      // an even astrophysics level gives no planet by itself: it is weighed with the next one, the whole price of the planet
+      const score = (k === 'rAstro' && lvl % 2 === 0 ? msu(cc) + msu(cost[k](lvl + 1)) : msu(cc)) * w;
       if (!best || score < best.score) best = { key: k, lvl, cost: cc, score, name: `${RNAMES[k]} ${lvl}`, why };
     }
     return best;
@@ -628,6 +632,9 @@ const OG = (() => {
     const rsim = planets.length ? simulateResearch(R, rctx, pot0, potProd, labAt, rSpeed, H) : { steps: [] };
     out.researchHost = planets[hostIdx] ? { name: planets[hostIdx].name, lab: lab0, speed: rSpeed, irn: R.rIRN || 0, share, potProd, pot0 } : null;
     out.researchSteps = rsim.steps;
+    // the next planet, when the plan leaves it for later: what it costs, in days of the research pot
+    if (!rsim.steps.some(x => x.key === 'rAstro')) { const pm = c => c[0] + c[1] * S.ratioC + c[2] * S.ratioD, day = pm(potProd) * 24;
+      out.researchAstro = { from: ast + 1, to: nextOdd, planet: maxPl + 1, cost: astroCost, days: day > 0 ? pm(astroCost) / day : null }; }
     // the Planètes tab shows the same building order as the plan: first steps of the plan, with the explanations of the matching recommendations
     const WHY = { mine: 'Meilleure rentabilité de la planète après les étapes précédentes.', storage: 'Le hangar sera plein avant que tu aies de quoi lancer la suite : monte-le pour ne pas perdre de production.', 'storage-size': 'La construction suivante coûte plus que ce que le hangar peut contenir.', energy: 'La construction précédente consomme plus d\'énergie que tu n\'en produis.', robots: 'Presque gratuit à ce niveau et accélère toutes les constructions de la colonie.', infra: 'Coûte moins que la prochaine mine et accélère toutes les constructions suivantes.' };
     out.planets.forEach((x, i) => {
