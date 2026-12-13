@@ -58,7 +58,7 @@ const OG = (() => {
   let goodResearch = null; // set by the page: the research of the last export that was read correctly
   const setResearchFallback = r => { goodResearch = r && Object.keys(r).length ? Object.assign({}, r) : null; };
   function parse(text) {
-    const planets = [], moons = []; const research = {}; const server = {}; const lfLevels = {}; let cur = null, lastPlanet = null; let sec = ''; let exportedAt = null; let officers = null;
+    const planets = [], moons = []; const research = {}; const server = {}; const lfLevels = {}; let shipLive = null; let cur = null, lastPlanet = null; let sec = ''; let exportedAt = null; let officers = null;
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.trim(); if (!line) continue;
       const m = line.match(/^([^:]+?)\s*:\s*(.*)$/);
@@ -73,6 +73,7 @@ const OG = (() => {
       if (label === 'planete') { cur = { name: val, coords: null, pos: 8, b: {}, lfr: {} }; planets.push(cur); lastPlanet = cur; sec = ''; continue; }
       // a moon follows its planet in the export: same layout, kept apart from the planets (no mines, no production)
       if (label === 'lune') { cur = { name: lastPlanet ? 'Lune de ' + lastPlanet.name : val, moonName: val, coords: null, pos: 8, b: {}, lfr: {}, isMoon: true, planet: lastPlanet ? lastPlanet.name : null }; moons.push(cur); if (lastPlanet) lastPlanet.moon = cur; sec = ''; continue; }
+      if (label === 'vaisseaux du jeu') { const live = {}; val.split(';').forEach(x => { const m = x.trim().match(/^(\w+)\s+v(\d+(?:\.\d+)?)\s+c(\d+(?:\.\d+)?)(?:\s+s(\d+))?/); if (m) live[m[1]] = { v: +m[2], f: +m[3], c: m[4] ? +m[4] : null }; }); shipLive = live; continue; }
       if (label === 'cases') { const m = val.match(/(\d+)\s*\/\s*(\d+)/); if (cur && m) cur.fields = { used: +m[1], max: +m[2] }; continue; }
       if (label === 'coordonnees') { if (cur) { cur.coords = val; const p = val.split(':').map(Number); cur.pos = p[2] || 8; cur.gal = p[0]; cur.sys = p[1]; } continue; }
       if (label === 'recherche' && !val) { sec = 'research'; continue; }
@@ -106,7 +107,7 @@ const OG = (() => {
     if (rv.length >= 8) { const cnt = {}; rv.forEach(v => { cnt[v] = (cnt[v] || 0) + 1; }); const [mv, mc] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
       if (+mv >= 25 && mc >= rv.length - 1) researchBad = true; }
     if (researchBad && goodResearch) { for (const k of Object.keys(research)) delete research[k]; Object.assign(research, goodResearch); researchFallback = true; }
-    return { planets, moons, research, server, exportedAt, officers, researchBad, researchFallback, lfLevels };
+    return { planets, moons, research, server, exportedAt, officers, researchBad, researchFallback, lfLevels, shipLive };
   }
 
   const POS_TEMP = { 1: 240, 2: 190, 3: 140, 4: 90, 5: 80, 6: 70, 7: 60, 8: 50, 9: 40, 10: 30, 11: 20, 12: 10, 13: -30, 14: -70, 15: -110 };

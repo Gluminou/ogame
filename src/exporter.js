@@ -152,6 +152,20 @@
       if (lv.length) parts.push('Niveaux formes de vie: ' + lv.join(', ') + '\n'); else diag.push('niveaux de formes de vie non lus');
     } catch (e) { diag.push('formes de vie : ' + e.message); }
 
+    // ---------- each ship as the game sees it (speed, consumption, hold, with every bonus) ----------
+    try {
+      const html = await (await fetch(base + 'fleetdispatch', { credentials: 'include' })).text();
+      const IDS = { 202: 'SC', 203: 'LC', 204: 'LF', 205: 'HF', 206: 'Cr', 207: 'BS', 208: 'Col', 209: 'Rec', 210: 'EP', 211: 'Bo', 213: 'De', 214: 'RIP', 215: 'BC', 218: 'Re', 219: 'PF' };
+      const out = [];
+      for (const [id, k] of Object.entries(IDS)) {
+        const m = html.match(new RegExp('"' + id + '"\\s*:\\s*\\{([^{}]*"speed"[^{}]*)\\}')); if (!m) continue;
+        const g = re => { const x = m[1].match(re); return x ? x[1] : null; };
+        const v = g(/"speed"\s*:\s*"?(\d+(?:\.\d+)?)/), f = g(/"fuelConsumption"\s*:\s*"?(\d+(?:\.\d+)?)/), c = g(/"cargoCapacity"\s*:\s*"?(\d+)/);
+        if (v && f) out.push(`${k} v${v} c${f}${c ? ' s' + c : ''}`);
+      }
+      if (out.length) parts.push('Vaisseaux du jeu: ' + out.join('; ') + '\n'); else diag.push('vitesses des vaisseaux non lues');
+    } catch (e) { diag.push('vaisseaux : ' + e.message); }
+
     // ---------- server settings ----------
     try {
       const x = new DOMParser().parseFromString(await (await fetch(location.origin + '/api/serverData.xml')).text(), 'text/xml');

@@ -1,8 +1,9 @@
 {
-  "v": "202612131356",
-  "version": "1.19.2",
+  "v": "202612131401",
+  "version": "1.19.3",
   "date": "2026-12-13",
   "notes": [
-    "Fleetsave : heures de départ et de retour saisies et affichées à l'heure de Hong Kong, avec l'heure du serveur (Paris) en dessous pour la retrouver dans le jeu"
+    "Export : lit la vitesse, la consommation et la soute de chaque vaisseau telles que le jeu les calcule (bonus de classe et de formes de vie compris) ; réinstalle le favori",
+    "Durées de vol et deutérium calculés avec ces valeurs, et la consommation avec la formule exacte du jeu (les vaisseaux plus rapides que la flotte consomment moins)"
   ]
 }

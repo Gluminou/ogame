@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.19.3",
+    "date": "2026-12-13",
+    "notes": [
+      "Export : lit la vitesse, la consommation et la soute de chaque vaisseau telles que le jeu les calcule (bonus de classe et de formes de vie compris) ; réinstalle le favori",
+      "Durées de vol et deutérium calculés avec ces valeurs, et la consommation avec la formule exacte du jeu (les vaisseaux plus rapides que la flotte consomment moins)"
+    ]
+  },
+  {
     "version": "1.19.2",
     "date": "2026-12-13",
     "notes": [

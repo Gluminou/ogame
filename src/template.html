@@ -396,7 +396,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.19.2";
+const APP_RELEASE="1.19.3";
 const APP_DATE="2026-12-13";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -511,7 +511,7 @@ function run(){
   let res;
   const dz = defenseFor(text, S); if (dz && S.defFirst) S.defense = dz.orders;
   try { res = OG.analyse(text, S); } catch(e){ $('err').textContent = 'Impossible de lire les données : ' + e.message; return; }
-  try { CS.parsed = OG.parse(text); buildCombatForm(); } catch(e){}
+  try { CS.parsed = OG.parse(text); CB.setLive(CS.parsed.shipLive); buildCombatForm(); } catch(e){}
   // remember research read correctly, to stand in for a broken export later (shared with the other devices)
   if (CS.parsed && !CS.parsed.researchBad && Object.keys(CS.parsed.research || {}).length >= 8) { const g = JSON.stringify(CS.parsed.research); if (g !== store.get('og_research_good')) { store.set('og_research_good', g); OG.setResearchFallback(CS.parsed.research); } }
   if (!res.planets.length){ $('err').textContent = text.trim() ? 'Aucune planète trouvée. Chaque planète doit commencer par une ligne « Planete: Nom ».' : 'Colle ton export de planètes pour commencer (bouton « Copier un modèle vide » pour le format).'; $('inputPanel').open = true; return; }
@@ -694,7 +694,7 @@ const makeBG = () => {
 let UI = {}; const CS = { parsed: null };
  const $ = id => UI[id] || {};
 onmessage = e => { const { id, fn, args, ctx } = e.data; let r, err;
-  try { if (ctx) { UI = ctx.ui || {}; CS.parsed = ctx.parsed || null; } r = CB[fn] ? CB[fn](...args) : self[fn](...args); } catch (x) { err = String(x && x.stack || x); }
+  try { if (ctx) { UI = ctx.ui || {}; CS.parsed = ctx.parsed || null; CB.setLive(CS.parsed && CS.parsed.shipLive); } r = CB[fn] ? CB[fn](...args) : self[fn](...args); } catch (x) { err = String(x && x.stack || x); }
   postMessage({ id, r, err }); };`;
       w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
       w.onmessage = e => { const p = wait.get(e.data.id); wait.delete(e.data.id); if (p) e.data.err ? p.no(new Error(e.data.err)) : p.ok(e.data.r); };
@@ -1062,7 +1062,7 @@ function tripCost(units, srcP, coords, R, S, server){
   const [g, s, p] = coords.split(':').map(Number);
   const v = Math.min(...Object.keys(units).map(k => CB.shipSpeed(k, R, S.collector)));
   const f = OG.flight(srcP, { gal: g, sys: s, pos: p }, v, (server && server.speedWar) || 1);
-  const fuel = Math.round(1 + Object.entries(units).reduce((a, [k, n]) => a + n * (CB.FUEL[k] || 0), 0) * f.d / 35000 * 4) * 2;
+  const fuel = 2 * CB.fleetFuel(units, f.d, 100, R, S.collector, (server && server.speedWar) || 1);
   return { fuel, h: 2 * f.h, msu: fuel * S.ratioD };
 }
 function bestFleet(avail, def, srcP, coords, R, S, server, minWin, runs, maxEvals){
@@ -1587,7 +1587,7 @@ function renderFleetsave(){
   const v = Math.min(...Object.keys(units).map(k => CB.shipSpeed(k, R, S.collector)));
   const [g, s, pos] = (p.coords || '1:1:1').split(':').map(Number);
   const leg = (d, pct) => (10 + 3500 * Math.sqrt(10 * d / v) * (100 / pct)) / fsp / 3600; // one way, the game's formula at pct % speed
-  const fuelOf = (d, pct) => Math.round(1 + Object.entries(units).reduce((a, [k, n]) => a + n * (CB.FUEL[k] || 0), 0) * d / 35000 * (pct / 100 + 1) ** 2);
+  const fuelOf = (d, pct) => CB.fleetFuel(units, d, pct, R, S.collector, fsp);
   // destinations: your other planets and moons (transport: out and back, no recall), or debris fields at set distances
   let dests;
   if (mis === 'harvest') dests = [{ lab: 'champ de débris du même système', d: 1005 }, ...[1, 3, 10, 30, 100].map(n => ({ lab: `champ de débris à ${n} système${n > 1 ? 's' : ''}`, d: 2700 + 95 * n }))];
@@ -1733,7 +1733,7 @@ function renderExpe(){
   const pos = src.p.pos || 8;
   const v = Math.min(...Object.keys(fleet).filter(k => k !== 'EP').map(k => CB.shipSpeed(k, R, S.collector)).concat([Infinity]));
   const fl = isFinite(v) ? OG.flight(src.p, { gal: src.p.gal, sys: src.p.sys, pos: 16 }, v, sv.speedPeace || 1) : { h: 0, d: 0 };
-  const fuel = Math.round(1 + Object.entries(fleet).reduce((a, [k, n]) => a + n * (CB.FUEL[k] || 0), 0) * fl.d / 35000 * 4) * 2;
+  const fuel = 2 * CB.fleetFuel(Object.fromEntries(Object.entries(fleet).filter(([k]) => k !== 'EP')), fl.d, 100, R, S.collector, sv.speedPeace || 1);
   const missLC = Math.max(0, needLC * slots - (avail.LC || 0));
   const epShort = Math.max(0, cap - ep);
   $('exOut').innerHTML = `<div class="panel"><h2>Ton univers</h2><div class="kpis" style="margin-top:10px">

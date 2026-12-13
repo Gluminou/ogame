@@ -237,7 +237,18 @@ const CB = (() => {
   // ship speeds (base) and drive used
   const SPEED = { LF: [12500, 'comb'], HF: [10000, 'imp'], Cr: [15000, 'imp'], BS: [10000, 'hd'], BC: [10000, 'hd'], Bo: [4000, 'imp'], De: [5000, 'hd'], RIP: [100, 'hd'], Re: [7000, 'hd'], PF: [12000, 'hd'], SC: [5000, 'comb'], LC: [7500, 'comb'], Col: [2500, 'imp'], Rec: [2000, 'comb'], EP: [100000000, 'comb'] };
   const FUEL = { LF: 20, HF: 75, Cr: 300, BS: 500, BC: 250, Bo: 700, De: 1000, RIP: 1, Re: 1100, PF: 300, SC: 10, LC: 50, Col: 1000, Rec: 300, EP: 1 };
+  // the game's own figures (speed, consumption, hold of each ship with every bonus: class, lifeforms...), read by the export
+  let LIVE = {};
+  function setLive(m){ LIVE = m || {}; }
+  const fuelOf = k => (LIVE[k] && LIVE[k].f) || FUEL[k] || 0;
+  // fuel for one way: the game's formula, each ship at its own share of the fleet's speed (faster ships burn less)
+  function fleetFuel(units, d, pct, R, collector, fsp){
+    const ks = Object.keys(units).filter(k => units[k] > 0); if (!ks.length) return 0;
+    const vmin = Math.min(...ks.map(k => shipSpeed(k, R, collector))), T = (10 + 3500 * (100 / (pct || 100)) * Math.sqrt(10 * d / vmin)) / (fsp || 1);
+    return Math.round(1 + ks.reduce((a, k) => { const spd = 35000 / (T * (fsp || 1) - 10) * Math.sqrt(d * 10 / shipSpeed(k, R, collector));
+      return a + units[k] * fuelOf(k) * d / 35000 * (spd / 10 + 1) ** 2; }, 0)); }
   function shipSpeed(k, R, collector) {
+    if (LIVE[k] && LIVE[k].v) return LIVE[k].v;
     const [base, drv] = SPEED[k] || [10000, 'comb'];
     const lvl = drv === 'comb' ? (R.rComb || 0) : drv === 'imp' ? (R.rImp || 0) : (R.rHD || 0);
     const per = drv === 'comb' ? 0.1 : drv === 'imp' ? 0.2 : 0.3;
@@ -361,6 +372,6 @@ const CB = (() => {
     return { safe: false, add: best.add, cost: costOf(best.add), lootMsu, goal, budget, before: now, after: best.w, tried };
   }
 
-  return { U, SHIPS, ATTACK_SHIPS, DEFS, RF, parseReport, planDefense, DEF_REQ, fodderPlan, ipmStrike, ipmRange, ipmFlightS, IPM_COST, splitReports, simulate, optimize, buildSide, num, shipSpeed, FUEL };
+  return { U, SHIPS, ATTACK_SHIPS, DEFS, RF, parseReport, planDefense, DEF_REQ, fodderPlan, ipmStrike, ipmRange, ipmFlightS, IPM_COST, splitReports, simulate, optimize, buildSide, num, shipSpeed, FUEL, setLive, fuelOf, fleetFuel };
 })();
 if (typeof module !== 'undefined') module.exports = CB;
