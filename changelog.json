@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.19.2",
+    "date": "2026-12-13",
+    "notes": [
+      "Fleetsave : heures de départ et de retour saisies et affichées à l'heure de Hong Kong, avec l'heure du serveur (Paris) en dessous pour la retrouver dans le jeu"
+    ]
+  },
+  {
     "version": "1.19.1",
     "date": "2026-12-13",
     "notes": [

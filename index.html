@@ -200,8 +200,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
       <p class="note" style="margin:6px 0 10px">Une flotte en vol ne peut pas être attaquée. Pars de ta lune et rentre sur elle : la phalange ne voit pas ce qui part d'une lune ou y arrive. En transport, l'arrivée sur la planète de destination et le départ du retour, eux, sont visibles depuis une lune ennemie proche.</p>
       <div class="settings">
         <label>Partir de<select id="fsFrom"></select></label>
-        <label>Heure de départ (serveur)<input type="time" id="fsT0" placeholder="maintenant"></label>
-        <label>Retour souhaité (serveur)<input type="time" id="fsT1" value="07:00"></label>
+        <label>Heure de départ (Hong Kong)<input type="time" id="fsT0" placeholder="maintenant"></label>
+        <label>Retour souhaité (Hong Kong)<input type="time" id="fsT1" value="07:00"></label>
         <label>Mission<select id="fsMis"><option value="transport">Transport vers une de tes planètes (aller et retour)</option><option value="harvest">Recyclage d'un champ de débris (recycleurs requis)</option></select></label>
       </div>
       <div id="fsOut" style="margin-top:10px"></div>
@@ -1446,9 +1446,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.19.1";
+const APP_RELEASE="1.19.2";
 const APP_DATE="2026-12-13";
-const APP_VERSION="202612131353"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612131356"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2608,14 +2608,18 @@ function flAlts(id){
   return `<div class="note" style="font-size:12px;margin-top:2px">${alts.length ? `Autres options : ${alts.join(' ; ')}.` : ''}${no.length ? ` Ne gagnent pas pour un coût raisonnable : ${no.join(', ')}.` : ''}${id.loss != null ? ` Option retenue : coût ${f(id.cost)}, pertes ${f(id.loss)}${id.oneShot ? '' : ' par raid'}.` : ''}</div>`;
 }
 // fleetsave: speed and destination so that the fleet is back just after you are; fuel; what the hold can take along
-// OGame's French servers run on Paris time (checked: a flight launched at 05:17 UTC arrived at 06:18 in the game)
-const SERVER_TZ = 'Europe/Paris';
-function srvOffset(t){ const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: SERVER_TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+// OGame's French servers run on Paris time (checked: a flight launched at 05:17 UTC arrived at 06:18 in the game).
+// You enter and read your own times in Hong Kong time; the server time is shown beside, to match the game's screens.
+const SERVER_TZ = 'Europe/Paris', MY_TZ = 'Asia/Hong_Kong';
+function tzOffset(t, tz){ const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
   .formatToParts(new Date(t)).forEach(x => o[x.type] = +x.value); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second) - Math.floor(t / 1000) * 1000; }
-// "HH:MM" on the server clock -> the next such moment at or after `from` (ms)
-function srvNext(hhmm, from){ const [h, m] = String(hhmm).split(':').map(Number); if (isNaN(h)) return null; const off = srvOffset(from), loc = new Date(from + off);
+// "HH:MM" on a clock -> the next such moment at or after `from` (ms)
+function tzNext(hhmm, from, tz){ const [h, m] = String(hhmm).split(':').map(Number); if (isNaN(h)) return null; const off = tzOffset(from, tz), loc = new Date(from + off);
   let t = Date.UTC(loc.getUTCFullYear(), loc.getUTCMonth(), loc.getUTCDate(), h, m) - off; while (t < from - 60e3) t += 864e5; return t; }
-const srvTime = (t, day) => new Date(t).toLocaleString('fr-FR', Object.assign({ timeZone: SERVER_TZ, hour: '2-digit', minute: '2-digit' }, day ? { weekday: 'short' } : {}));
+const tzTime = (t, day, tz) => new Date(t).toLocaleString('fr-FR', Object.assign({ timeZone: tz, hour: '2-digit', minute: '2-digit' }, day ? { weekday: 'short' } : {}));
+const srvTime = (t, day) => tzTime(t, day, SERVER_TZ), hkTime = (t, day) => tzTime(t, day, MY_TZ);
+// a moment: Hong Kong time, the server's below
+const bothTime = (t, day) => `${hkTime(t, day)}<br><span class="note" style="font-size:11px">serveur ${srvTime(t, day)}</span>`;
 function renderFleetsave(){
   const out = $('fsOut'), sel = $('fsFrom'); if (!out || !sel) return;
   const res = CS.parsed; if (!res) { out.innerHTML = ''; return; }
@@ -2628,7 +2632,7 @@ function renderFleetsave(){
   const mis = $('fsMis').value, now = Date.now();
   if (mis === 'harvest' && !units.Rec) { out.innerHTML = `<p class="warnc">Pas de recycleur ${p.isMoon ? 'sur la lune' : 'sur cette planète'} : la mission recyclage est impossible. Envoie quelques recycleurs avec la flotte, ou choisis le transport.</p>`; return; }
   // the times are on the server clock; the departure defaults to now
-  const t0 = $('fsT0').value ? srvNext($('fsT0').value, now) : now, t1 = srvNext($('fsT1').value || '07:00', t0 + 30 * 60e3);
+  const t0 = $('fsT0').value ? tzNext($('fsT0').value, now, MY_TZ) : now, t1 = tzNext($('fsT1').value || '07:00', t0 + 30 * 60e3, MY_TZ);
   const want = (t1 - t0) / 3600e3;
   const v = Math.min(...Object.keys(units).map(k => CB.shipSpeed(k, R, S.collector)));
   const [g, s, pos] = (p.coords || '1:1:1').split(':').map(Number);
@@ -2650,10 +2654,10 @@ function renderFleetsave(){
   const cap = CB.cargoOf ? CB.cargoOf(units, R, S) : Object.entries(units).reduce((a, [k, n]) => a + n * ((CB.U[k][6] || 0) * (1 + 0.05 * (R.rHyper || 0) + (S.collector && (k === 'LC' || k === 'SC') ? 0.25 : 0))), 0);
   const st = p.stock || {}, stock = (st.m || 0) + (st.c || 0) + (st.d || 0);
   const gap = o => { const m = Math.round((o.back - t1) / 60e3); return m >= 0 ? (m < 60 ? `+${m} min` : `+${fmtDur(m / 60)}`) : `${m > -60 ? m + ' min' : '-' + fmtDur(-m / 60)}`; };
-  out.innerHTML = `<p class="note" style="margin:0 0 8px">Heure du serveur : <b>${srvTime(now)}</b> (Paris). Départ ${$('fsT0').value ? `à <b>${srvTime(t0, true)}</b>` : '<b>maintenant</b>'}, retour voulu à <b>${srvTime(t1, true)}</b> : ${fmtDur(want)} d'absence.</p>
-    <div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">${mis === 'harvest' ? 'Destination' : 'Transport vers'}</th><th>Vitesse</th><th>Aller</th><th>Arrivée là-bas</th><th>Retour (serveur)</th><th>Écart</th><th>Deutérium</th></tr></thead><tbody>
-    ${shown.map(r => `<tr${r === best ? ' style="background:rgba(34,197,94,.10)"' : ''}><td style="text-align:left">${esc(r.lab)}${r === best ? ' <b class="ok">conseillé</b>' : ''}</td><td>${r.pct} %</td><td>${fmtDur(r.h / 2)}</td><td>${srvTime(t0 + r.h / 2 * 3600e3, true)}</td><td><b>${srvTime(r.back, true)}</b></td><td class="${r.back < t1 ? 'warnc' : ''}">${gap(r)}</td><td>${f(r.fuel)}</td></tr>`).join('')}</tbody></table></div>
-    ${best && best.back - t1 > 45 * 60e3 && t1 - best.h * 3600e3 > now + 5 * 60e3 ? `<p class="note" style="margin:8px 0 0">Pour rentrer pile à ${srvTime(t1)} avec ce trajet, lance-le à <b>${srvTime(t1 - best.h * 3600e3, true)}</b>.</p>` : ''}
+  out.innerHTML = `<p class="note" style="margin:0 0 8px">Il est <b>${hkTime(now)}</b> à Hong Kong (<b>${srvTime(now)}</b> sur le serveur, heure de Paris). Départ ${$('fsT0').value ? `à <b>${hkTime(t0, true)}</b>` : '<b>maintenant</b>'}, retour voulu à <b>${hkTime(t1, true)}</b>, heure de Hong Kong : ${fmtDur(want)} d'absence.</p>
+    <div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">${mis === 'harvest' ? 'Destination' : 'Transport vers'}</th><th>Vitesse</th><th>Aller</th><th>Arrivée là-bas</th><th>Retour</th><th>Écart</th><th>Deutérium</th></tr></thead><tbody>
+    ${shown.map(r => `<tr${r === best ? ' style="background:rgba(34,197,94,.10)"' : ''}><td style="text-align:left">${esc(r.lab)}${r === best ? ' <b class="ok">conseillé</b>' : ''}</td><td>${r.pct} %</td><td>${fmtDur(r.h / 2)}</td><td>${bothTime(t0 + r.h / 2 * 3600e3, true)}</td><td><b>${hkTime(r.back, true)}</b><br><span class="note" style="font-size:11px">serveur ${srvTime(r.back, true)}</span></td><td class="${r.back < t1 ? 'warnc' : ''}">${gap(r)}</td><td>${f(r.fuel)}</td></tr>`).join('')}</tbody></table></div>
+    ${best && best.back - t1 > 45 * 60e3 && t1 - best.h * 3600e3 > now + 5 * 60e3 ? `<p class="note" style="margin:8px 0 0">Pour rentrer pile à ${hkTime(t1)} avec ce trajet, lance-le à <b>${hkTime(t1 - best.h * 3600e3, true)}</b> (serveur ${srvTime(t1 - best.h * 3600e3, true)}).</p>` : ''}
     ${best ? '' : `<p class="warnc" style="margin:8px 0 0">Aucun trajet ne dure assez longtemps : même au plus lent, ta flotte rentre avant l'heure voulue. ${mis === 'transport' ? 'Choisis le recyclage d\'un champ de débris lointain, ou ' : ''}lance-la plus tard.</p>`}
     <p class="note" style="margin:8px 0 0;font-size:12.5px">Flotte de ${esc(p.name)} : ${Object.entries(units).map(([k, n]) => `${f(n)} ${esc(unitName(k, n))}`).join(', ')}. Soute : ${f(cap)}${stock ? `, pour ${f(stock)} de ressources sur place${cap >= stock ? ' : tout tient.' : ' : charge en priorité le deutérium et le cristal.'}` : '.'}
     ${mis === 'transport' ? ' Pas de rappel : la flotte va jusqu\'à la planète et rentre seule. Attention, les ressources chargées sont déposées à l\'arrivée et y restent pillables : n\'emporte que ce dont cette planète a besoin (onglet Empire), et préfère une destination hors de portée de la phalange des joueurs qui t\'attaquent, car l\'arrivée et le départ du retour y sont visibles.' : ' Le retour se fait sur ton point de départ ; choisis un champ de débris réel dans la vue galaxie, à la distance indiquée.'} Varie l'heure et la destination d'un soir à l'autre.</p>`;
