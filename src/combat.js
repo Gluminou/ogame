@@ -54,8 +54,13 @@ const CB = (() => {
   function parseReport(text) {
     const t = norm(text);
     const out = { units: {}, tech: {}, res: {}, found: 0 };
-    const grab = alias => { const re = new RegExp('(?:^|[^a-z])' + alias.replace(/ /g, '\\s+') + '\\s*:?\\s*' + NUM, 'g'); let m, v = null; while ((m = re.exec(t))) v = num(m[1]); return v; };
-    for (const [k, u] of Object.entries(U)) for (const a of u[8]) { const v = grab(a); if (v != null) { out.units[k] = v; out.found++; break; } }
+    const grabIn = (txt, alias) => { const re = new RegExp('(?:^|[^a-z])' + alias.replace(/ /g, '\\s+') + '\\s*:?\\s*' + NUM, 'g'); let m, v = null; while ((m = re.exec(txt))) v = num(m[1]); return v; };
+    const grab = alias => grabIn(t, alias);
+    // "Réparations en cours": wrecks being repaired in the space dock. They do not fight: kept apart, never counted as the fleet.
+    const rep = t.match(/(?:^|\n)\s*reparations en cours\s*\r?\n([\s\S]*?)(?=\r?\n\s*(?:defenses?|batiments?|recherches?|flottes?)\s*\r?(?:\n|$)|$)/);
+    const tU = rep ? t.replace(rep[0], '\n') : t;
+    if (rep && !/aucune donnee fiable/.test(rep[1])) { out.repair = {}; for (const [k, u] of Object.entries(U)) for (const a of u[8]) { const v = grabIn(rep[1], a); if (v != null) { out.repair[k] = v; break; } } }
+    for (const [k, u] of Object.entries(U)) for (const a of u[8]) { const v = grabIn(tU, a); if (v != null) { out.units[k] = v; out.found++; break; } }
     const TECH = { esp: ['technologie espionnage', 'technologie d espionnage'], weap: ['technologie armes', 'technologie des armes'], shield: ['technologie bouclier', 'technologie des boucliers', 'technologie de bouclier'], armour: ['technologie protection des vaisseaux spatiaux', 'technologie de protection des vaisseaux spatiaux', 'protection des vaisseaux spatiaux'], hyper: ['technologie hyperespace'] };
     for (const [k, arr] of Object.entries(TECH)) for (const a of arr) { const v = grab(a); if (v != null) { out.tech[k] = v; out.found++; break; } }
     const RES = { m: '(?<!de\\s)metal', c: '(?<!de\\s)cristal', d: '(?<!de\\s)(?<!en\\s)deuterium' };

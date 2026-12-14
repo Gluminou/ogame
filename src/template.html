@@ -402,7 +402,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.21.1";
+const APP_RELEASE="1.21.2";
 const APP_DATE="2026-12-14";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -1152,6 +1152,7 @@ function readReport(auto){
     msgs.push('Ses recherches ne sont pas visibles : j\'ai mis ses technologies au niveau des tiennes, par prudence. Envoie plus de sondes pour les voir.');
   } else ['weap','shield','armour'].forEach(k => $('dT_'+k).value = r.tech[k] || 0);
   if (r.res.m == null) msgs.push('Ressources non trouvées.');
+  if (r.repair && Object.keys(r.repair).length) msgs.push(`En réparation, donc absents du combat : ${Object.entries(r.repair).map(([k, n]) => OG.fmt(n) + ' ' + unitName(k, n)).join(', ')}. Ils reviendront une fois réparés.`);
   CS.lastReport = r; const hw = hiddenWarning(r); if (hw) msgs.push('ATTENTION : ' + hw);
   if (r.activity != null && r.activity < 60) msgs.push(`Activité il y a ${r.activity} min : le joueur est peut-être connecté et peut mettre sa flotte et ses ressources à l'abri.`);
   $('readMsg').textContent = msgs.join(' ');
@@ -1550,7 +1551,9 @@ function renderTargets(){
   const ships = {}; CB.ATTACK_SHIPS.filter(k => !['EP', 'Col', 'Rec'].includes(k)).forEach(k => { const n = src.p.b[SHIPKEY[k]] || 0; if (n) ships[k] = n; });
   const fp = { set: JSON.stringify([src.p.name, minWin, probesSent(), $('tgDebris').checked, S.collector, fleetSig.slice(1)]), rc: S.ratioC, rd: S.ratioD, ships, ipm: res.planets.map(p => p.b.dIPM || 0) };
   if (!tgCacheLoad()) { $('tgMsg').textContent = 'Chargement des calculs enregistrés…'; return; }
-  const todo = TG.list.filter(tg => TG.force || tgChanged((TG.cache[tg.key + tg.at] || {}).fp, fp));
+  // reports with ships under repair, read by an older version as if those ships fought: computed again, once
+  const repairOld = tg => { const c = TG.cache[tg.key + tg.at]; return c && c.e && c.e.r && !c.e.r.repair && /R[ée]parations en cours\s*\r?\n\s*(?!Aucune)\S/.test(tg.text); };
+  const todo = TG.list.filter(tg => TG.force || tgChanged((TG.cache[tg.key + tg.at] || {}).fp, fp) || repairOld(tg));
   const moved = TG.list.filter(tg => { const c = TG.cache[tg.key + tg.at]; return c && !tgChanged(c.fp, fp) && tgFleetMoved(c.fp, fp); }).length;
   if (todo.length && !TG.busy) { TG.busy = true; TG.force = false; $('tgMsg').textContent = `Calcul des flottes optimales… 0/${todo.length}`;
     (async () => { let i = 0; const ctx = { ui: { tgDebris: { checked: $('tgDebris').checked }, tgProbes: { value: $('tgProbes').value } }, parsed: CS.parsed };

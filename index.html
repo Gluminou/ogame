@@ -1140,8 +1140,13 @@ const CB = (() => {
   function parseReport(text) {
     const t = norm(text);
     const out = { units: {}, tech: {}, res: {}, found: 0 };
-    const grab = alias => { const re = new RegExp('(?:^|[^a-z])' + alias.replace(/ /g, '\\s+') + '\\s*:?\\s*' + NUM, 'g'); let m, v = null; while ((m = re.exec(t))) v = num(m[1]); return v; };
-    for (const [k, u] of Object.entries(U)) for (const a of u[8]) { const v = grab(a); if (v != null) { out.units[k] = v; out.found++; break; } }
+    const grabIn = (txt, alias) => { const re = new RegExp('(?:^|[^a-z])' + alias.replace(/ /g, '\\s+') + '\\s*:?\\s*' + NUM, 'g'); let m, v = null; while ((m = re.exec(txt))) v = num(m[1]); return v; };
+    const grab = alias => grabIn(t, alias);
+    // "Réparations en cours": wrecks being repaired in the space dock. They do not fight: kept apart, never counted as the fleet.
+    const rep = t.match(/(?:^|\n)\s*reparations en cours\s*\r?\n([\s\S]*?)(?=\r?\n\s*(?:defenses?|batiments?|recherches?|flottes?)\s*\r?(?:\n|$)|$)/);
+    const tU = rep ? t.replace(rep[0], '\n') : t;
+    if (rep && !/aucune donnee fiable/.test(rep[1])) { out.repair = {}; for (const [k, u] of Object.entries(U)) for (const a of u[8]) { const v = grabIn(rep[1], a); if (v != null) { out.repair[k] = v; break; } } }
+    for (const [k, u] of Object.entries(U)) for (const a of u[8]) { const v = grabIn(tU, a); if (v != null) { out.units[k] = v; out.found++; break; } }
     const TECH = { esp: ['technologie espionnage', 'technologie d espionnage'], weap: ['technologie armes', 'technologie des armes'], shield: ['technologie bouclier', 'technologie des boucliers', 'technologie de bouclier'], armour: ['technologie protection des vaisseaux spatiaux', 'technologie de protection des vaisseaux spatiaux', 'protection des vaisseaux spatiaux'], hyper: ['technologie hyperespace'] };
     for (const [k, arr] of Object.entries(TECH)) for (const a of arr) { const v = grab(a); if (v != null) { out.tech[k] = v; out.found++; break; } }
     const RES = { m: '(?<!de\\s)metal', c: '(?<!de\\s)cristal', d: '(?<!de\\s)(?<!en\\s)deuterium' };
@@ -1464,9 +1469,9 @@ if (typeof module !== 'undefined') module.exports = CB;
 
 </script>
 <script>
-const APP_RELEASE="1.21.1";
+const APP_RELEASE="1.21.2";
 const APP_DATE="2026-12-14";
-const APP_VERSION="202612140057"; // stamped by tools/build.js; update checks live in updates.js
+const APP_VERSION="202612140507"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = "";
 const TEMPLATE = `Planete: NomDeLaPlanete
 Coordonnees: 1:100:8
@@ -2214,6 +2219,7 @@ function readReport(auto){
     msgs.push('Ses recherches ne sont pas visibles : j\'ai mis ses technologies au niveau des tiennes, par prudence. Envoie plus de sondes pour les voir.');
   } else ['weap','shield','armour'].forEach(k => $('dT_'+k).value = r.tech[k] || 0);
   if (r.res.m == null) msgs.push('Ressources non trouvées.');
+  if (r.repair && Object.keys(r.repair).length) msgs.push(`En réparation, donc absents du combat : ${Object.entries(r.repair).map(([k, n]) => OG.fmt(n) + ' ' + unitName(k, n)).join(', ')}. Ils reviendront une fois réparés.`);
   CS.lastReport = r; const hw = hiddenWarning(r); if (hw) msgs.push('ATTENTION : ' + hw);
   if (r.activity != null && r.activity < 60) msgs.push(`Activité il y a ${r.activity} min : le joueur est peut-être connecté et peut mettre sa flotte et ses ressources à l'abri.`);
   $('readMsg').textContent = msgs.join(' ');
@@ -2612,7 +2618,9 @@ function renderTargets(){
   const ships = {}; CB.ATTACK_SHIPS.filter(k => !['EP', 'Col', 'Rec'].includes(k)).forEach(k => { const n = src.p.b[SHIPKEY[k]] || 0; if (n) ships[k] = n; });
   const fp = { set: JSON.stringify([src.p.name, minWin, probesSent(), $('tgDebris').checked, S.collector, fleetSig.slice(1)]), rc: S.ratioC, rd: S.ratioD, ships, ipm: res.planets.map(p => p.b.dIPM || 0) };
   if (!tgCacheLoad()) { $('tgMsg').textContent = 'Chargement des calculs enregistrés…'; return; }
-  const todo = TG.list.filter(tg => TG.force || tgChanged((TG.cache[tg.key + tg.at] || {}).fp, fp));
+  // reports with ships under repair, read by an older version as if those ships fought: computed again, once
+  const repairOld = tg => { const c = TG.cache[tg.key + tg.at]; return c && c.e && c.e.r && !c.e.r.repair && /R[ée]parations en cours\s*\r?\n\s*(?!Aucune)\S/.test(tg.text); };
+  const todo = TG.list.filter(tg => TG.force || tgChanged((TG.cache[tg.key + tg.at] || {}).fp, fp) || repairOld(tg));
   const moved = TG.list.filter(tg => { const c = TG.cache[tg.key + tg.at]; return c && !tgChanged(c.fp, fp) && tgFleetMoved(c.fp, fp); }).length;
   if (todo.length && !TG.busy) { TG.busy = true; TG.force = false; $('tgMsg').textContent = `Calcul des flottes optimales… 0/${todo.length}`;
     (async () => { let i = 0; const ctx = { ui: { tgDebris: { checked: $('tgDebris').checked }, tgProbes: { value: $('tgProbes').value } }, parsed: CS.parsed };
