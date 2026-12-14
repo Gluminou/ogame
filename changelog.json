@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.21.1",
+    "date": "2026-12-14",
+    "notes": [
+      "Phalange : une capture se colle sans l'enregistrer (Win+Maj+S puis Ctrl+V n'importe où dans l'onglet Combat, ou le bouton Coller), ou se glisse sur le bloc",
+      "Phalange : le rapport d'espionnage de la planète visée est repris tout seul dans tes Cibles (défenses, vaisseaux à quai, technologies, ressources) et s'ajoute à la flotte vue ; un rapport d'une autre planète n'est plus mélangé"
+    ]
+  },
+  {
     "version": "1.21.0",
     "date": "2026-12-14",
     "notes": [

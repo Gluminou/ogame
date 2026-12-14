@@ -358,9 +358,9 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
         <textarea id="report" style="min-height:120px" placeholder="Colle ici le rapport d'espionnage : la lecture et la simulation se lancent toutes seules."></textarea>
         <div class="row"><button id="pasteReport">Coller le rapport</button><button class="ghost" id="readReport">Relire et simuler</button><button class="ghost" id="dClear">Vider</button><span class="note" id="readMsg"></span></div>
         <details id="phalBox" style="margin-top:10px"><summary><b>Intercepter une flotte vue à la phalange</b></summary>
-          <p class="note" style="margin:6px 0">Le plus simple : une capture d'écran du rapport de phalange avec la bulle « Détails des flottes » ouverte (survole le nombre de vaisseaux), par « Lire une capture d'écran » ou en la collant (Ctrl+V) dans la zone ci-dessous ; l'app lit le texte de l'image. Sinon, colle ce que le favori sort quand une fenêtre de phalange est ouverte dans le jeu, ou tape la flotte toi-même, une ligne par vaisseau (« Grand transporteur: 2710 »), avec l'heure d'arrivée affichée par la phalange (« 11:04:59 », heure du serveur) et les coordonnées de la planète (« [1:242:7] »). Ses vaisseaux s'ajoutent à ceux du rapport d'espionnage de cette planète, s'il y en a un au-dessus (pour ses défenses).</p>
+          <p class="note" style="margin:6px 0">Le plus simple : une capture d'écran du rapport de phalange avec la bulle « Détails des flottes » ouverte (survole le nombre de vaisseaux), sans l'enregistrer : fais-la avec Win+Maj+S (ou Impr. écran), puis Ctrl+V n'importe où dans l'onglet Combat, ou « Coller ». Tu peux aussi glisser une image ici, ou la choisir avec « Lire une capture d'écran » (sur iPhone, dans tes photos). L'app lit le texte de l'image. Le rapport d'espionnage de la planète est repris tout seul dans tes Cibles. Sinon, colle ce que le favori sort quand une fenêtre de phalange est ouverte dans le jeu, ou tape la flotte toi-même, une ligne par vaisseau (« Grand transporteur: 2710 »), avec l'heure d'arrivée affichée par la phalange (« 11:04:59 », heure du serveur) et les coordonnées de la planète (« [1:242:7] »). Ses vaisseaux s'ajoutent à ceux du rapport d'espionnage de cette planète (ses défenses et ce qui est resté à quai).</p>
           <textarea id="phal" style="min-height:90px" placeholder="Grand transporteur: 2710&#10;Chasseur léger: 2010&#10;11:04:59 [1:242:7] Expédition (R)"></textarea>
-          <div class="row"><button id="phalShot">Lire une capture d'écran</button><input type="file" id="phalFile" accept="image/*" style="display:none"><button class="ghost" id="pastePhal">Coller la phalange (texte)</button><button class="ghost" id="readPhal">Ajouter au défenseur et simuler</button><span class="note" id="phalMsg"></span></div>
+          <div class="row"><button id="phalShot">Lire une capture d'écran</button><input type="file" id="phalFile" accept="image/*" style="display:none"><button class="ghost" id="pastePhal">Coller (capture ou texte)</button><button class="ghost" id="readPhal">Ajouter au défenseur et simuler</button><span class="note" id="phalMsg"></span></div>
           <div id="phalTiming"></div>
         </details>
         <div class="sub2">Ressources sur la planète</div>
@@ -402,7 +402,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.21.0";
+const APP_RELEASE="1.21.1";
 const APP_DATE="2026-12-14";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -1094,19 +1094,29 @@ async function phalFromImage(blob){
     const r = ocrToPhal(data.text || '');
     if (!r.n) { msg('Aucun vaisseau lu sur la capture. Vérifie que la bulle « Détails des flottes » est visible, ou tape la flotte.'); return; }
     $('phal').value = r.text;
-    if (readPhal()) { runSim(); phalTiming(); }
-    msg(`${r.n.toLocaleString('fr-FR')} vaisseaux lus. ${r.checked ? 'Le total correspond à celui de la phalange.' : 'Je n\'ai pas retrouvé ce total sur la capture : vérifie les nombres ci-dessus et corrige-les si besoin.'}${r.time ? '' : ' Heure d\'arrivée non lue : ajoute-la (ex. 11:04:59).'}${r.coords ? '' : ' Coordonnées non lues : ajoute-les (ex. [1:242:7]).'}`);
+    const ok = readPhal(), said = $('phalMsg').textContent; if (ok) { runSim(); phalTiming(); }
+    msg(`${r.n.toLocaleString('fr-FR')} vaisseaux lus sur la capture. ${r.checked ? 'Le total correspond à celui de la phalange.' : 'Je n\'ai pas retrouvé ce total sur la capture : vérifie les nombres ci-dessus et corrige-les si besoin.'}${r.time ? '' : ' Heure d\'arrivée non lue : ajoute-la (ex. 11:04:59).'}${r.coords ? '' : ' Coordonnées non lues : ajoute-les (ex. [1:242:7]).'} ${ok ? said : ''}`);
   } catch (e) { msg('Lecture impossible : ' + e.message); }
 }
 function readPhal(){
   const p = parsePhal($('phal').value);
   if (!p.n) { $('phalMsg').textContent = 'Aucun vaisseau reconnu.'; return false; }
+  // the spy report of that very planet, for its defences and the ships it keeps at home: taken from your targets if the box above has another one
+  let note = '';
+  if (p.coords && !(CS.lastReport && CS.lastReport.coords === p.coords)) {
+    try { tgLoad(); } catch (e) {}
+    const tg = (TG.list || []).find(t => t.key === p.coords) || (TG.list || []).find(t => t.key === p.coords + 'L');
+    if (tg) { CS.phal = p; $('report').value = tg.text; readReport(true); const age = (Date.now() - tg.at) / 3600e3;
+      note = `Rapport d'espionnage de [${p.coords}] pris dans tes Cibles (${age < 48 ? 'il y a ' + fmtDur(age) : 'du ' + new Date(tg.at).toLocaleDateString('fr-FR')}) : ses défenses et les vaisseaux restés à quai sont ajoutés à la flotte de la phalange.${age > 72 ? ' Il est ancien : ses défenses ont pu changer.' : ''}`; }
+    else if (CS.lastReport) { note = `Le rapport d'espionnage au-dessus est celui de [${CS.lastReport.coords || '?'}], pas de [${p.coords}] : il n'est pas ajouté. Espionne cette planète (ou colle son rapport) pour compter ses défenses.`; CS.lastReport = null; CB.DEFS.forEach(k => $('dU_' + k).value = 0); ['dR_m', 'dR_c', 'dR_d'].forEach(id => $(id).value = 0); }
+  } else if (CS.lastReport) note = `Ajouté au rapport d'espionnage de [${p.coords}] collé au-dessus.`;
   const base = (CS.lastReport && CS.lastReport.units) || {};
   CB.SHIPS.forEach(k => $('dU_' + k).value = (base[k] || 0) + (p.units[k] || 0));
   if (!CS.lastReport) ['weap', 'shield', 'armour'].forEach(k => $('dT_' + k).value = val('aT_' + k)); // unknown: as high as yours, to be safe
   CS.phal = p;
-  const f = OG.fmt, msgs = [`${p.n.toLocaleString('fr-FR')} vaisseaux ajoutés au défenseur${CS.lastReport ? ', avec le rapport d\'espionnage de la planète' : ''}.`];
-  if (!CS.lastReport) msgs.push('Pas de rapport d\'espionnage : ses défenses ne sont pas comptées, et ses technologies sont mises au niveau des tiennes.');
+  const msgs = [`${p.n.toLocaleString('fr-FR')} vaisseaux de la phalange ajoutés au défenseur.`];
+  if (note) msgs.push(note);
+  if (!CS.lastReport) msgs.push('Pas de rapport d\'espionnage de cette planète : ses défenses ne sont pas comptées, et ses technologies sont mises au niveau des tiennes.');
   if (p.several) msgs.push('Plusieurs flottes dans le texte : toutes ont été additionnées. Garde seulement celle qui t\'intéresse.');
   $('phalMsg').textContent = msgs.join(' ');
   return true;
@@ -2201,12 +2211,19 @@ function init(){
   $('readReport').onclick = () => { if (readReport()) runSim(); };
   const pasteInto = async (id, after, msgId) => { try { const txt = await navigator.clipboard.readText(); if (!txt.trim()) throw new Error('vide'); $(id).value = txt; after(); } catch(e){ $(id).focus(); $(msgId).textContent = 'Collage automatique refusé par le navigateur : colle le texte dans la case (appui long ou Ctrl+V).'; } };
   $('pasteReport').onclick = () => pasteInto('report', () => { if (readReport()) runSim(); }, 'readMsg');
-  $('pastePhal').onclick = () => pasteInto('phal', () => { if (readPhal()) { runSim(); phalTiming(); } }, 'phalMsg');
+  // the clipboard: an image (screenshot) first, else text
+  $('pastePhal').onclick = async () => {
+    try { if (navigator.clipboard && navigator.clipboard.read) { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(t => t.startsWith('image/')); if (ty) { phalFromImage(await it.getType(ty)); return; } } } } catch (e) {}
+    pasteInto('phal', () => { if (readPhal()) { runSim(); phalTiming(); } }, 'phalMsg'); };
   $('readPhal').onclick = () => { if (readPhal()) { runSim(); phalTiming(); } };
   $('phalShot').onclick = () => $('phalFile').click();
   $('phalFile').onchange = () => { const f = $('phalFile').files[0]; if (f) phalFromImage(f); $('phalFile').value = ''; };
   // a screenshot pasted straight into the box
-  $('phal').addEventListener('paste', e => { const it = [...(e.clipboardData && e.clipboardData.items || [])].find(x => x.type.startsWith('image/')); if (it) { e.preventDefault(); phalFromImage(it.getAsFile()); } });
+  // a screenshot pasted anywhere on the Combat tab (Win+Maj+S then Ctrl+V: no file to save), or dropped on the box
+  document.addEventListener('paste', e => { if (location.hash !== '#combat') return; const it = [...(e.clipboardData && e.clipboardData.items || [])].find(x => x.type.startsWith('image/'));
+    if (it) { e.preventDefault(); $('phalBox').open = true; phalFromImage(it.getAsFile()); } });
+  $('phalBox').addEventListener('dragover', e => e.preventDefault());
+  $('phalBox').addEventListener('drop', e => { const f = [...(e.dataTransfer && e.dataTransfer.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); phalFromImage(f); } });
   $('aPlanet').addEventListener('change', phalTiming);
   document.addEventListener('input', e => { if (e.target && /^aU_/.test(e.target.id)) phalTiming(); });
   $('pasteData').onclick = () => { $('inputPanel').open = true; pasteInto('data', run, 'copyMsg'); };

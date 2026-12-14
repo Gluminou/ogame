@@ -1,8 +1,9 @@
 {
-  "v": "202612140052",
-  "version": "1.21.0",
+  "v": "202612140057",
+  "version": "1.21.1",
   "date": "2026-12-14",
   "notes": [
-    "Combat, phalange : « Lire une capture d'écran ». Choisis une capture du rapport de phalange avec la bulle des vaisseaux ouverte, ou colle-la (Ctrl+V) dans la zone : l'app lit le texte de l'image, retrouve chaque vaisseau, l'heure et les coordonnées, et vérifie le total"
+    "Phalange : une capture se colle sans l'enregistrer (Win+Maj+S puis Ctrl+V n'importe où dans l'onglet Combat, ou le bouton Coller), ou se glisse sur le bloc",
+    "Phalange : le rapport d'espionnage de la planète visée est repris tout seul dans tes Cibles (défenses, vaisseaux à quai, technologies, ressources) et s'ajoute à la flotte vue ; un rapport d'une autre planète n'est plus mélangé"
   ]
 }
