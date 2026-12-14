@@ -358,9 +358,9 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
         <textarea id="report" style="min-height:120px" placeholder="Colle ici le rapport d'espionnage : la lecture et la simulation se lancent toutes seules."></textarea>
         <div class="row"><button id="pasteReport">Coller le rapport</button><button class="ghost" id="readReport">Relire et simuler</button><button class="ghost" id="dClear">Vider</button><span class="note" id="readMsg"></span></div>
         <details id="phalBox" style="margin-top:10px"><summary><b>Intercepter une flotte vue à la phalange</b></summary>
-          <p class="note" style="margin:6px 0">Colle ce que le favori sort quand une fenêtre de phalange est ouverte dans le jeu, ou tape la flotte toi-même, une ligne par vaisseau (« Grand transporteur: 2710 »), avec l'heure d'arrivée affichée par la phalange (« 11:04:59 », heure du serveur) et les coordonnées de la planète (« [1:242:7] »). Ses vaisseaux s'ajoutent à ceux du rapport d'espionnage de cette planète, s'il y en a un au-dessus (pour ses défenses).</p>
+          <p class="note" style="margin:6px 0">Le plus simple : une capture d'écran du rapport de phalange avec la bulle « Détails des flottes » ouverte (survole le nombre de vaisseaux), par « Lire une capture d'écran » ou en la collant (Ctrl+V) dans la zone ci-dessous ; l'app lit le texte de l'image. Sinon, colle ce que le favori sort quand une fenêtre de phalange est ouverte dans le jeu, ou tape la flotte toi-même, une ligne par vaisseau (« Grand transporteur: 2710 »), avec l'heure d'arrivée affichée par la phalange (« 11:04:59 », heure du serveur) et les coordonnées de la planète (« [1:242:7] »). Ses vaisseaux s'ajoutent à ceux du rapport d'espionnage de cette planète, s'il y en a un au-dessus (pour ses défenses).</p>
           <textarea id="phal" style="min-height:90px" placeholder="Grand transporteur: 2710&#10;Chasseur léger: 2010&#10;11:04:59 [1:242:7] Expédition (R)"></textarea>
-          <div class="row"><button id="pastePhal">Coller la phalange</button><button class="ghost" id="readPhal">Ajouter au défenseur et simuler</button><span class="note" id="phalMsg"></span></div>
+          <div class="row"><button id="phalShot">Lire une capture d'écran</button><input type="file" id="phalFile" accept="image/*" style="display:none"><button class="ghost" id="pastePhal">Coller la phalange (texte)</button><button class="ghost" id="readPhal">Ajouter au défenseur et simuler</button><span class="note" id="phalMsg"></span></div>
           <div id="phalTiming"></div>
         </details>
         <div class="sub2">Ressources sur la planète</div>
@@ -402,7 +402,7 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.20.0";
+const APP_RELEASE="1.21.0";
 const APP_DATE="2026-12-14";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
@@ -1062,6 +1062,42 @@ function parsePhal(t){
   return { units, n, at, coords, mission, returning: /\(R\)/.test(mission) || /\(R\)/.test(t), several: times.size > 1 };
 }
 const tzSec = (t, tz) => new Date(t).toLocaleString('fr-FR', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+// ---------- reading a screenshot of the phalanx (text recognition in the browser, Tesseract, loaded on first use) ----------
+function ocrToPhal(raw){
+  const names = {}; CB.SHIPS.forEach(k => names[k] = CB.U[k][0]);
+  const N = t => String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const flat = N(raw).replace(/[\s'’`´-]+/g, ''); // without spaces: "chasseurlourd:|1.010"
+  const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+  const keys = Object.entries(names).map(([k, n]) => [k, N(n).replace(/[\s'’`´-]+/g, '')]);
+  const found = {}; const re = /([a-z]{4,})[:;|!]+[|:;! ]*(\d{1,3}(?:[.,]\d{3})*|\d+)/g; let m;
+  // every "name:" followed by a number; the name may be glued to the words before it or misread by a letter or two
+  while ((m = re.exec(flat))) { const word = m[1], n = +m[2].replace(/[.,]/g, ''); let best = null;
+    keys.forEach(([k, nm]) => { if (word.length < nm.length - 2) return; const e = lev(word.slice(-nm.length), nm); if (e <= Math.max(1, Math.floor(nm.length / 6)) && (!best || e < best.e)) best = { k, e }; });
+    if (best && !(best.k in found)) found[best.k] = n; }
+  const t = raw.match(/(?:^|\D)([01]?\d|2[0-3]):([0-5]\d):([0-5]\d)(?!\d)/), c = raw.match(/(\d):(\d{1,3}):(1[0-5]|[1-9])(?![\d:])/);
+  const sum = Object.values(found).reduce((a, b) => a + b, 0), shown = sum >= 1000 ? String(sum).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : String(sum);
+  const lines = Object.entries(found).map(([k, n]) => `${names[k]}: ${n}`);
+  const tail = [t ? `${t[1].padStart(2, '0')}:${t[2]}:${t[3]}` : '', c ? `[${c[1]}:${c[2]}:${c[3]}]` : '', /\(R\)/.test(raw) ? 'Expédition (R)' : ''].filter(Boolean).join(' ');
+  if (tail) lines.push(tail);
+  return { text: lines.join('\n'), n: sum, checked: sum > 0 && new RegExp('(^|[^\\d.])' + shown.replace(/\./g, '\\.') + '([^\\d.]|$)').test(raw), time: !!t, coords: !!c };
+}
+let TESS = null;
+const loadTess = () => TESS || (TESS = new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@7/dist/tesseract.min.js';
+  sc.onload = () => ok(window.Tesseract); sc.onerror = () => { TESS = null; ko(new Error('module de lecture non chargé (connexion ?)')); }; document.head.appendChild(sc); }));
+async function phalFromImage(blob){
+  const msg = t => $('phalMsg').textContent = t;
+  try {
+    msg('Lecture de la capture… (la première fois, le module de lecture se télécharge : quelques Mo)');
+    const T = await loadTess(), w = await T.createWorker('fra');
+    const { data } = await w.recognize(blob); await w.terminate();
+    const r = ocrToPhal(data.text || '');
+    if (!r.n) { msg('Aucun vaisseau lu sur la capture. Vérifie que la bulle « Détails des flottes » est visible, ou tape la flotte.'); return; }
+    $('phal').value = r.text;
+    if (readPhal()) { runSim(); phalTiming(); }
+    msg(`${r.n.toLocaleString('fr-FR')} vaisseaux lus. ${r.checked ? 'Le total correspond à celui de la phalange.' : 'Je n\'ai pas retrouvé ce total sur la capture : vérifie les nombres ci-dessus et corrige-les si besoin.'}${r.time ? '' : ' Heure d\'arrivée non lue : ajoute-la (ex. 11:04:59).'}${r.coords ? '' : ' Coordonnées non lues : ajoute-les (ex. [1:242:7]).'}`);
+  } catch (e) { msg('Lecture impossible : ' + e.message); }
+}
 function readPhal(){
   const p = parsePhal($('phal').value);
   if (!p.n) { $('phalMsg').textContent = 'Aucun vaisseau reconnu.'; return false; }
@@ -1069,7 +1105,7 @@ function readPhal(){
   CB.SHIPS.forEach(k => $('dU_' + k).value = (base[k] || 0) + (p.units[k] || 0));
   if (!CS.lastReport) ['weap', 'shield', 'armour'].forEach(k => $('dT_' + k).value = val('aT_' + k)); // unknown: as high as yours, to be safe
   CS.phal = p;
-  const f = OG.fmt, msgs = [`${f(p.n)} vaisseaux ajoutés au défenseur${CS.lastReport ? ', avec le rapport d\'espionnage de la planète' : ''}.`];
+  const f = OG.fmt, msgs = [`${p.n.toLocaleString('fr-FR')} vaisseaux ajoutés au défenseur${CS.lastReport ? ', avec le rapport d\'espionnage de la planète' : ''}.`];
   if (!CS.lastReport) msgs.push('Pas de rapport d\'espionnage : ses défenses ne sont pas comptées, et ses technologies sont mises au niveau des tiennes.');
   if (p.several) msgs.push('Plusieurs flottes dans le texte : toutes ont été additionnées. Garde seulement celle qui t\'intéresse.');
   $('phalMsg').textContent = msgs.join(' ');
@@ -2167,6 +2203,10 @@ function init(){
   $('pasteReport').onclick = () => pasteInto('report', () => { if (readReport()) runSim(); }, 'readMsg');
   $('pastePhal').onclick = () => pasteInto('phal', () => { if (readPhal()) { runSim(); phalTiming(); } }, 'phalMsg');
   $('readPhal').onclick = () => { if (readPhal()) { runSim(); phalTiming(); } };
+  $('phalShot').onclick = () => $('phalFile').click();
+  $('phalFile').onchange = () => { const f = $('phalFile').files[0]; if (f) phalFromImage(f); $('phalFile').value = ''; };
+  // a screenshot pasted straight into the box
+  $('phal').addEventListener('paste', e => { const it = [...(e.clipboardData && e.clipboardData.items || [])].find(x => x.type.startsWith('image/')); if (it) { e.preventDefault(); phalFromImage(it.getAsFile()); } });
   $('aPlanet').addEventListener('change', phalTiming);
   document.addEventListener('input', e => { if (e.target && /^aU_/.test(e.target.id)) phalTiming(); });
   $('pasteData').onclick = () => { $('inputPanel').open = true; pasteInto('data', run, 'copyMsg'); };

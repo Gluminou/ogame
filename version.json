@@ -1,9 +1,8 @@
 {
-  "v": "202612132330",
-  "version": "1.20.0",
+  "v": "202612140052",
+  "version": "1.21.0",
   "date": "2026-12-14",
   "notes": [
-    "Combat : « Intercepter une flotte vue à la phalange ». Colle la flotte (ou tape-la depuis une capture) : elle s'ajoute au défenseur avec le rapport d'espionnage de sa planète, la simulation donne la flotte qu'il te faut, et l'app calcule à quelle seconde partir à chaque vitesse pour arriver 2 secondes après elle",
-    "Favori : lancé pendant qu'une fenêtre de phalange est ouverte dans le jeu, il exporte les flottes de cette fenêtre (heure d'arrivée exacte, mission, vaisseaux) au lieu des planètes ; réinstalle le favori"
+    "Combat, phalange : « Lire une capture d'écran ». Choisis une capture du rapport de phalange avec la bulle des vaisseaux ouverte, ou colle-la (Ctrl+V) dans la zone : l'app lit le texte de l'image, retrouve chaque vaisseau, l'heure et les coordonnées, et vérifie le total"
   ]
 }

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-14",
+    "notes": [
+      "Combat, phalange : « Lire une capture d'écran ». Choisis une capture du rapport de phalange avec la bulle des vaisseaux ouverte, ou colle-la (Ctrl+V) dans la zone : l'app lit le texte de l'image, retrouve chaque vaisseau, l'heure et les coordonnées, et vérifie le total"
+    ]
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-14",
     "notes": [
