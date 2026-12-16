@@ -1,9 +1,9 @@
 {
-  "v": "202612140507",
-  "version": "1.21.2",
-  "date": "2026-12-14",
+  "v": "202612160337",
+  "version": "1.21.3",
+  "date": "2026-12-16",
   "notes": [
-    "Rapports d'espionnage : la section « Réparations en cours » (épaves en réparation au dock spatial) n'est plus comptée comme flotte. Ces vaisseaux ne combattent pas ; ils sont signalés à part. Un vaisseau présent dans les deux sections n'est plus remplacé par son nombre en réparation",
-    "Cibles : les rapports concernés sont recalculés une fois"
+    "Cibles : calcul des flottes optimales environ 6 fois plus rapide. Le simulateur de combat est deux fois plus rapide (mêmes résultats), et la recherche compare les flottes sur 16 combats avant de rejouer les finalistes en entier",
+    "Cibles : les cibles les plus riches sont calculées d'abord, et le tableau se remplit au fur et à mesure"
   ]
 }

@@ -110,6 +110,45 @@ const CB = (() => {
     return { types, hullInit, hull, shieldMax, attack, shield: shieldMax.slice() };
   }
 
+  // ---- fast fight: typed arrays, unit types as small integers, rapid fire as one table ----
+  const KEYS = Object.keys(U), KI = {}; KEYS.forEach((k, i) => KI[k] = i);
+  const NT = KEYS.length, AGAIN = new Float64Array(NT * NT);
+  for (const a in RF) for (const b in RF[a]) if (KI[a] != null && KI[b] != null && RF[a][b] > 1) AGAIN[KI[a] * NT + KI[b]] = (RF[a][b] - 1) / RF[a][b];
+  // one side laid out once; each run only copies its hulls
+  function sideTemplate(side) {
+    const tw = 1 + 0.1 * (side.tech.weap || 0), ts = 1 + 0.1 * (side.tech.shield || 0), ta = 1 + 0.1 * (side.tech.armour || 0);
+    const keys = Object.keys(side.units).filter(k => side.units[k] > 0 && U[k]); let n = 0; keys.forEach(k => n += side.units[k]);
+    const type = new Int16Array(n), hullInit = new Float64Array(n), shieldMax = new Float64Array(n), attack = new Float64Array(n), bounce = new Float64Array(n);
+    let p = 0; for (const k of keys) { const u = U[k], h = (u[1] + u[2]) / 10 * ta, sm = u[4] * ts, at = u[5] * tw, ti = KI[k];
+      for (let i = 0; i < side.units[k]; i++, p++) { type[p] = ti; hullInit[p] = h; shieldMax[p] = sm; attack[p] = at; bounce[p] = sm * 0.01; } }
+    return { n, type, hullInit, shieldMax, attack, bounce };
+  }
+  function fightT(A, D, hA, hD, rnd) {
+    const sA = new Float64Array(A.n), sD = new Float64Array(D.n);
+    let la = new Int32Array(A.n), ld = new Int32Array(D.n), na = 0, nd = 0;
+    for (let i = 0; i < A.n; i++) la[na++] = i; for (let i = 0; i < D.n; i++) ld[nd++] = i;
+    let rounds = 0;
+    const fire = (S, Sl, Sn, T, Th, Ts, Tl, Tn) => {
+      for (let q = 0; q < Sn; q++) { const i = Sl[q], dmg = S.attack[i], row = S.type[i] * NT;
+        for (;;) { const j = Tl[(rnd() * Tn) | 0];
+          if (Th[j] > 0 && dmg >= T.bounce[j]) { let d = dmg; const sh = Ts[j];
+            if (sh >= d) { Ts[j] = sh - d; d = 0; } else { d -= sh; Ts[j] = 0; }
+            if (d > 0) { const h = Th[j] - d; Th[j] = h; const hi = T.hullInit[j]; if (h > 0 && h < 0.7 * hi && rnd() < 1 - h / hi) Th[j] = 0; } }
+          const ag = AGAIN[row + T.type[j]]; if (!(ag > 0 && rnd() < ag)) break; } }
+    };
+    for (let r = 0; r < 6; r++) {
+      if (!na || !nd) break; rounds++;
+      for (let q = 0; q < na; q++) { const i = la[q]; sA[i] = A.shieldMax[i]; }
+      for (let q = 0; q < nd; q++) { const i = ld[q]; sD[i] = D.shieldMax[i]; }
+      fire(A, la, na, D, hD, sD, ld, nd);
+      fire(D, ld, nd, A, hA, sA, la, na);
+      let k = 0; for (let q = 0; q < na; q++) if (hA[la[q]] > 0) la[k++] = la[q]; na = k;
+      k = 0; for (let q = 0; q < nd; q++) if (hD[ld[q]] > 0) ld[k++] = ld[q]; nd = k;
+    }
+    return { rounds, winner: !nd && na ? 'A' : !na && nd ? 'D' : 'draw' };
+  }
+  function countAliveT(T, h) { const c = {}; for (let i = 0; i < T.n; i++) if (h[i] > 0) { const k = KEYS[T.type[i]]; c[k] = (c[k] || 0) + 1; } return c; }
+  // kept for callers that want a side as plain arrays
   function fight(A, D, rnd) {
     const sides = [A, D];
     let rounds = 0;
@@ -153,11 +192,12 @@ const CB = (() => {
   function simulate(att, def, opts) {
     const runs = opts.runs || 200; const rnd = opts.rnd || mulberry(12345);
     const stat = { A: 0, D: 0, draw: 0, rounds: 0, lossA: {}, lossD: {}, survA: {}, n: runs };
+    const TA = sideTemplate(att), TD = sideTemplate(def);
     for (let r = 0; r < runs; r++) {
-      const A = buildSide(att), D = buildSide(def);
-      const res = fight(A, D, rnd);
+      const hA = TA.hullInit.slice(), hD = TD.hullInit.slice();
+      const res = fightT(TA, TD, hA, hD, rnd);
       stat[res.winner]++; stat.rounds += res.rounds;
-      const ca = countAlive(A), cd = countAlive(D);
+      const ca = countAliveT(TA, hA), cd = countAliveT(TD, hD);
       for (const k in att.units) { const lost = (att.units[k] || 0) - (ca[k] || 0); stat.lossA[k] = (stat.lossA[k] || 0) + lost; stat.survA[k] = (stat.survA[k] || 0) + (ca[k] || 0); }
       for (const k in def.units) { const lost = (def.units[k] || 0) - (cd[k] || 0); stat.lossD[k] = (stat.lossD[k] || 0) + lost; }
     }
@@ -190,13 +230,15 @@ const CB = (() => {
     const combat = ['LF','HF','Cr','BS','BC','Bo','De','RIP','Re','PF'];
     const types = combat.filter(k => (avail[k] || 0) > 0);
     const fixed = cfg.fixed || {}; let evals = 0; const cache = new Map();
+    // the search compares fleets on a few fights each; only the finalists are fought again in full
+    const full_runs = cfg.runs || 100; let quick = Math.min(full_runs, cfg.searchRuns || 16);
     const evalU = u => {
       const all = Object.assign({}, u); for (const k in fixed) all[k] = (all[k] || 0) + fixed[k];
       Object.keys(all).forEach(k => { if (!all[k]) delete all[k]; });
       const key = JSON.stringify(all); if (cache.has(key)) return cache.get(key);
       if (!Object.keys(all).length) return null;
       evals++;
-      const st = simulate({ units: all, tech }, def, Object.assign({}, opts, { runs: cfg.runs || 100 }));
+      const st = simulate({ units: all, tech }, def, Object.assign({}, opts, { runs: quick }));
       const loss = st.costA[0] + st.costA[1] * cfg.ratioC + st.costA[2] * cfg.ratioD;
       const extra = cfg.cost ? cfg.cost(all) : 0;
       const r = { units: all, esc: Object.assign({}, u), st, win: st.A / st.n, loss, obj: loss + extra, value: Object.entries(all).reduce((a, [k, n]) => a + n * (U[k][1] + U[k][2] + U[k][3]), 0) };
@@ -223,7 +265,11 @@ const CB = (() => {
     const fracs = [1, 0.5, 0.25, 0.1, 0];
     const full = {}; types.forEach(k => full[k] = avail[k]);
     const fullE = evalU(full); if (!fullE) return null;
-    if (fullE.win < cfg.minWin) return { impossible: true, best: fullE, evals };
+    if (fullE.win < cfg.minWin) { // checked in full before giving up
+      if (quick >= full_runs) return { impossible: true, best: fullE, evals };
+      const q0 = quick; quick = full_runs; cache.clear(); const chk = evalU(full); quick = q0; cache.clear();
+      if (!chk || chk.win < cfg.minWin) return { impossible: true, best: chk || fullE, evals };
+      cache.set(JSON.stringify(chk.units), Object.assign({}, chk, { win: cfg.minWin })); }
     // several starting points (whole fleet, then each type alone and the main pairs) to avoid a local optimum
     const starts = [full];
     types.forEach(k => starts.push({ [k]: avail[k] }));
@@ -231,6 +277,15 @@ const CB = (() => {
     const total = cfg.maxEvals || 120; const per = Math.max(8, Math.floor(total / starts.length));
     let best = fullE;
     for (const s of starts) { if (evals >= total) break; const r = descend(s, per); if (r && r.win >= cfg.minWin && (r.obj < best.obj - 1 || (r.obj <= best.obj + Math.max(50, best.obj * 0.01) && r.value < best.value))) best = r; }
+    // finalists, fought again with every run: the cheapest that still wins often enough
+    if (quick < full_runs) {
+      const fin = [...cache.values()].filter(e => e && e.win >= cfg.minWin).sort((a, b) => a.obj - b.obj).slice(0, 4);
+      if (!fin.includes(best)) fin.push(best);
+      quick = full_runs; cache.clear(); let pick = null;
+      for (const e of fin) { const fullR = evalU(e.esc); if (fullR && fullR.win >= cfg.minWin && (!pick || fullR.obj < pick.obj)) pick = fullR; }
+      if (!pick) { const all = evalU(full); if (!all || all.win < cfg.minWin) return { impossible: true, best: all || fullE, evals }; pick = all; }
+      best = pick;
+    }
     return { best, evals };
   }
 

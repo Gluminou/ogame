@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.21.3",
+    "date": "2026-12-16",
+    "notes": [
+      "Cibles : calcul des flottes optimales environ 6 fois plus rapide. Le simulateur de combat est deux fois plus rapide (mêmes résultats), et la recherche compare les flottes sur 16 combats avant de rejouer les finalistes en entier",
+      "Cibles : les cibles les plus riches sont calculées d'abord, et le tableau se remplit au fur et à mesure"
+    ]
+  },
+  {
     "version": "1.21.2",
     "date": "2026-12-14",
     "notes": [

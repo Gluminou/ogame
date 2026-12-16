@@ -402,8 +402,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.21.2";
-const APP_DATE="2026-12-14";
+const APP_RELEASE="1.21.3";
+const APP_DATE="2026-12-16";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
 const TEMPLATE = `Planete: NomDeLaPlanete
@@ -1558,9 +1558,13 @@ function renderTargets(){
   if (todo.length && !TG.busy) { TG.busy = true; TG.force = false; $('tgMsg').textContent = `Calcul des flottes optimales… 0/${todo.length}`;
     (async () => { let i = 0; const ctx = { ui: { tgDebris: { checked: $('tgDebris').checked }, tgProbes: { value: $('tgProbes').value } }, parsed: CS.parsed };
       // spread over every worker of the pool; saved every 20 results so a closed page keeps what was done
-      const jobs = todo.map(tg => ({ tg, fn: 'evalTarget', args: [tg, src, res.research, S, res.server || {}, minWin, true], ctx }));
+      // the richest first, so the table is useful long before the end
+      const lootOf = tg => { try { const r = CB.parseReport(tg.text); return ((r.res.m || 0) + (r.res.c || 0) * S.ratioC + (r.res.d || 0) * S.ratioD) * ((r.lootPct || 50) / 100); } catch (e) { return 0; } };
+      const jobs = todo.map(tg => ({ tg, loot: lootOf(tg), fn: 'evalTarget', args: [tg, src, res.research, S, res.server || {}, minWin, true], ctx })).sort((a, b) => b.loot - a.loot);
       await bgMany(jobs, (j, e) => { TG.cache[j.tg.key + j.tg.at] = { e: e || { r: CB.parseReport(j.tg.text), none: true, err: true }, fp }; i++;
-        if (i % 20 === 0 || i === jobs.length) tgCacheSave(); $('tgMsg').textContent = `Calcul des flottes optimales… ${i}/${todo.length}`; });
+        if (i % 20 === 0 || i === jobs.length) tgCacheSave();
+        if (i % 30 === 0 && i < jobs.length && location.hash === '#cibles') renderTargets(); // show what is done so far
+        $('tgMsg').textContent = `Calcul des flottes optimales… ${i}/${todo.length}`; });
       TG.busy = false; $('tgMsg').textContent = ''; renderTargets(); })(); }
   // results already known are shown at once, even while others are being computed
   const rows = TG.list.map(tg => ({ tg, e: (TG.cache[tg.key + tg.at] || {}).e })).filter(x => x.e && !x.e.none);
