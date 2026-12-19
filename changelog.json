@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.21.4",
+    "date": "2026-12-19",
+    "notes": [
+      "Pied de page plus compact : une seule ligne avec la synchronisation et la version. La roue dentée affiche le reste."
+    ]
+  },
+  {
     "version": "1.21.3",
     "date": "2026-12-16",
     "notes": [
