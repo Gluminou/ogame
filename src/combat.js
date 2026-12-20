@@ -94,6 +94,8 @@ const CB = (() => {
     { const m = t.match(/missiles? d.?interception\s*:?\s*([0-9][0-9.]*)/); out.abm = m ? num(m[1]) : 0; }
     out.summary = { fleet: sv(/Flottes?\s*:\s*\n?\s*([0-9][0-9.,]*\s*[kKmM]?)/), def: sv(/D[ée]fenses?\s*:\s*\n?\s*([0-9][0-9.,]*\s*[kKmM]?)/) };
     const jm = text.match(/Joueur\s*:\s*([^\n]+)/i); if (jm) out.player = jm[1].trim();
+    // the player's status, on the line under the name: (i) inactive, (I) inactive for 28 days, (ph) honourable target, (o) outlaw, (v) vacation
+    { const sm = text.match(/Joueur\s*:\s*[^\n]+\n\s*\(([a-zA-Z ]{1,8})\)/i); if (sm) out.status = sm[1].trim(); }
     const am = t.match(/activite sur cette planete dans les (\d+) dernieres minutes/); if (am) out.activity = +am[1];
     return out;
   }

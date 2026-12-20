@@ -142,6 +142,33 @@ transporteurs nécessaires, le vol aller-retour (vitesse des flottes de
 guerre du serveur), le deutérium et le gain net. Tri par gain par heure de
 vol ; « Simuler » ouvre la cible dans l'onglet Combat.
 
+### Où sonder ensuite (onglet Cibles)
+
+Panneau en tête de l'onglet. Pour chaque planète déjà sondée, le gain net
+du dernier rapport est séparé en butin et en débris, puis ajusté à l'âge du
+rapport : un inactif garde l'essentiel de ses ressources (la moitié de
+l'écart se perd tous les 3 jours, d'autres le pillent), un joueur actif en
+garde 30 % plus une part qui diminue de moitié toutes les 12 h, sa flotte à
+quai de moitié toutes les 6 h. Pillée par toi depuis le rapport : plus de
+débris, et le butin revient en 24 h. Flotte ou défense invisibles : 30 % du
+butin visible, avec le nombre de sondes à renvoyer. Rapports de moins
+d'une heure ignorés ; planètes ou joueurs attaqués 6 fois en 24 h
+(Historique) mis de côté avec l'heure où ils se libèrent.
+
+Sortie : la zone de 10 systèmes à sonder en premier, les 12 meilleures
+planètes, les joueurs à suivre, et, si l'export contient l'univers, les
+planètes jamais sondées d'inactifs (ou de joueurs dont les points
+militaires font moins du quart des points d'économie), classées par points
+d'économie par planète et durée du vol. Les coordonnées ouvrent le système
+dans la vue galaxie du jeu.
+
+Univers : le favori lit `/api/players.xml`, `/api/universe.xml`,
+`/api/highscore.xml` (total, économie, militaire) et la protection des
+débutants de `/api/serverData.xml`. Il garde les joueurs de tes galaxies
+et des galaxies voisines, sans ceux en vacances, bannis ou protégés
+contre toi. Lignes `Joueur univers: id|statut|total|économie|militaire|coords|nom`,
+lues par `OG.parseUni` et gardées hors de `CS.parsed`.
+
 ## Onglet Expéditions
 
 Plafond des découvertes selon les points du top 1 (lus par le favori dans

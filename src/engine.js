@@ -680,6 +680,21 @@ const OG = (() => {
       surplus: { c: h.c > 2.5 * h.m, d: h.d > 2.5 * h.m } };
   }
 
-  return { parse, setResearchFallback, analyse, fmt, fmtCost, fmtH, planetCalc, storageCap, cost, flight, autoRates };
+  // the universe block of the export (public API of the game, read by the bookmarklet): players you can attack in and around your galaxies
+  function parseUni(text) {
+    const out = { players: [], at: null, origin: null, me: null, myPts: 0 };
+    for (const raw of String(text || '').split(/\r?\n/)) {
+      const m = raw.trim().match(/^([^:]+?)\s*:\s*(.*)$/); if (!m) continue; const label = norm(m[1]), val = m[2].trim();
+      if (label === 'joueur univers') { const f = val.split('|'); if (f.length < 7) continue;
+        const planets = f[5].split(',').filter(Boolean).map(c => ({ coords: c.replace(/L$/, ''), moon: /L$/.test(c) }));
+        out.players.push({ id: f[0], st: f[1], total: +f[2] || 0, eco: +f[3] || 0, mil: +f[4] || 0, planets, name: f.slice(6).join('|') }); }
+      else if (label === 'adresse du jeu') out.origin = /^https:\/\/[\w.-]+$/.test(val) ? val : null;
+      else if (label === 'mon joueur') { const [id, pts] = val.split(/\s+/); out.me = id || null; out.myPts = +pts || 0; }
+      else if (label === 'univers lu') out.at = +val || null;
+    }
+    return out.players.length ? out : null;
+  }
+
+  return { parse, parseUni, setResearchFallback, analyse, fmt, fmtCost, fmtH, planetCalc, storageCap, cost, flight, autoRates };
 })();
 if (typeof module !== 'undefined') module.exports = OG;

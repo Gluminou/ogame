@@ -80,7 +80,7 @@ table.t td,table.t th{padding:5px 6px;border-bottom:1px solid var(--line);text-a
 table.t td:first-child,table.t th:first-child{text-align:left}
 table.t th{color:var(--mut);font-weight:500}
 .hidden{display:none}
-.tg-cards{display:none}@media (max-width:759px){.tg-cards{display:block}.tg-wide{display:none!important}}
+.spy a{color:var(--inf);text-decoration:none}.spy a:hover{text-decoration:underline}.spy h4{font-size:13.5px}.tg-cards{display:none}@media (max-width:759px){.tg-cards{display:block}.tg-wide{display:none!important}}
 .tgc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:13px}
 .tgc .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
 .tgc .hd b{font-size:15px}.tgc .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
@@ -402,8 +402,8 @@ details.howto ol{margin:6px 0 6px;padding-left:22px}details.howto li{margin:4px 
 /*COMBAT*/
 </script>
 <script>
-const APP_RELEASE="1.21.4";
-const APP_DATE="2026-12-19";
+const APP_RELEASE="1.22.0";
+const APP_DATE="2026-12-20";
 const APP_VERSION="/*VERSION*/"; // stamped by tools/build.js; update checks live in updates.js
 const DEFAULT_DATA = /*DATA*/;
 const TEMPLATE = `Planete: NomDeLaPlanete
@@ -518,6 +518,7 @@ function run(){
   const dz = defenseFor(text, S); if (dz && S.defFirst) S.defense = dz.orders;
   try { res = OG.analyse(text, S); } catch(e){ $('err').textContent = 'Impossible de lire les données : ' + e.message; return; }
   try { CS.parsed = OG.parse(text); CB.setLive(CS.parsed.shipLive); buildCombatForm(); } catch(e){}
+  try { CS.uni = OG.parseUni(text); } catch(e){ CS.uni = null; } // kept apart from CS.parsed, which goes to every background job
   // remember research read correctly, to stand in for a broken export later (shared with the other devices)
   if (CS.parsed && !CS.parsed.researchBad && Object.keys(CS.parsed.research || {}).length >= 8) { const g = JSON.stringify(CS.parsed.research); if (g !== store.get('og_research_good')) { store.set('og_research_good', g); OG.setResearchFallback(CS.parsed.research); } }
   if (!res.planets.length){ $('err').textContent = text.trim() ? 'Aucune planète trouvée. Chaque planète doit commencer par une ligne « Planete: Nom ».' : 'Colle ton export de planètes pour commencer (bouton « Copier un modèle vide » pour le format).'; $('inputPanel').open = true; return; }
@@ -1535,6 +1536,111 @@ function tgMapHtml(rows, P, now){
     <div class="note" style="font-size:12px;margin:6px 0 8px">Une case = 10 systèmes, le chiffre = rapports. Vert : cibles rentables (plus foncé = meilleur gain par heure) ; gris : rien de rentable ; pointillé : case de plus de 3 jours ; cadre doré : ta planète ; « ? » : à 30 systèmes ou moins d'une de tes planètes, jamais sondé. Touche une case pour n'afficher que ses cibles.</div>
     ${grid}</details>`;
 }
+// ---------- where to spy next ----------
+// What a new report on each planet you know is likely worth now, from its last report. The gain then is split into loot
+// (resources) and debris (its fleet destroyed), then trusted less as it ages:
+//  - inactive player: resources stay, as his production makes up for what other raiders take; a docked fleet is
+//    destroyed by someone sooner or later (half the debris every 3 days);
+//  - active player: he spends and fleetsaves: 30 % of the loot is kept, the rest halves every 12 h; the fleet halves every 6 h.
+// Raided by you since that report: its fleet is gone and its resources come back over about 24 h.
+// Reports less than 1 h old need no new probe. Planets attacked 6 times in 24 h (History) are blocked by the bash rule.
+// With the universe from the bookmarklet (public API of the game): the planets you never spied, inactive players first,
+// ranked by economy points per planet (about what their mines produce) and flight time.
+const SPY = { freshH: 1, refillH: 24, minVal: 2e5, pUnknown: 0.3 };
+function spyStatus(tg, e){ if (e.r.status != null) return e.r.status; const m = String(tg.text).match(/Joueur\s*:\s*[^\n]+\n\s*\(([a-zA-Z ]{1,8})\)/i); return m ? m[1].trim() : ''; }
+const spyInactive = st => /(^|\s)[iI](\s|$)/.test(st || '');
+function spyBadge(st){ if (!st) return ''; const t = { i: 'inactif', I: 'inactif +28 j', ph: 'cible honorable', o: 'hors-la-loi' };
+  return st.split(/\s+/).map(x => `<span class="note" style="font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px" title="${t[x] || ''}">${esc(x)}</span>`).join(''); }
+function spyGalaxy(coords){ const m = String(coords || '').match(/^(\d+):(\d+)/); if (!m) return '';
+  const o = (CS.uni && CS.uni.origin) || 'https://s285-fr.ogame.gameforge.com';
+  return `<a href="${o}/game/index.php?page=ingame&amp;component=galaxy&amp;galaxy=${m[1]}&amp;system=${m[2]}" target="_blank" rel="noopener" title="Ouvrir le système ${m[1]}:${m[2]} dans la vue galaxie du jeu">${m[1]}:${m[2]}</a>`; }
+function spyPlan(rows, src, S, now){
+  const res = CS.parsed || {}, R = res.research || {}, server = res.server || {};
+  if (!HI.loaded) { hiLoad(); HI.loaded = true; }
+  // your raids of the last 24 h, by planet and by player (bash rule: 6 attacks in 24 h)
+  const day = HI.list.filter(x => x.kind === 'raid' && x.role !== 'def' && now - x.at < 864e5);
+  const byC = {}, byP = {}; day.forEach(x => { (byC[x.coords] = byC[x.coords] || []).push(x.at); const p = x.detail && x.detail.def && x.detail.def.player; if (p) (byP[p] = byP[p] || []).push(x.at); });
+  const freeAt = a => a && a.length >= 6 ? a.slice().sort((x, y) => y - x)[5] + 864e5 : null; // the 6th most recent leaves the window
+  const list = [], blocked = []; let fresh = 0;
+  for (const x of rows) { const e = x.e, r = e.r; if (!r || !r.coords) continue;
+    const st = spyStatus(x.tg, e), inact = spyInactive(st), ageH = (now - x.tg.at) / 36e5;
+    const raidAfter = x.raid && x.raid.after, hR = raidAfter ? (now - x.raid.at) / 36e5 : null;
+    if (ageH < SPY.freshH && !raidAfter) { if (e.ok && e.gain > 0) fresh++; continue; }
+    const lootM = ((r.res.m || 0) + (r.res.c || 0) * S.ratioC + (r.res.d || 0) * S.ratioD) * ((r.lootPct || 50) / 100);
+    const kL = inact ? 0.5 + 0.5 * 0.5 ** (ageH / 72) : 0.3 + 0.7 * 0.5 ** (ageH / 12), kD = inact ? 0.5 ** (ageH / 72) : 0.1 + 0.9 * 0.5 ** (ageH / 6);
+    const back = raidAfter ? Math.min(1, hR / SPY.refillH) : 1;
+    let val, why;
+    if (e.unknown) { val = SPY.pUnknown * lootM * kL * back; // a player whose espionage hides his fleet is often well defended
+      const n = (probeAdvice(r).match(/renvoie (\d+) sondes|au moins (\d+) sonde/) || []).slice(1).find(Boolean);
+      why = `${!r.fleetKnown ? 'Flotte et défense' : 'Défense'} non visibles${n ? ` : renvoie ${n} sondes` : ' : envoie plus de sondes'}. Butin visible ${OG.fmt(lootM)}.`; }
+    else { if (!e.ok || !(e.gain > 0)) continue;
+      const cost = (e.ch.loss || 0) + (e.fuel || 0) * S.ratioD, gross = e.gain + cost, loot = Math.min(gross, lootM), debris = gross - loot;
+      val = loot * kL * back + (raidAfter ? 0 : debris * kD) - cost;
+      why = raidAfter ? `Pillée par toi il y a ${fmtDur(hR)}, après ce rapport : ${hR < SPY.refillH ? 'ses ressources reviennent' : 'son stock est sans doute revenu'}.`
+        : inact ? `Inactif : ses ressources restent, rapport ${ageH < 48 ? 'de ' + fmtDur(ageH) : 'du ' + new Date(x.tg.at).toLocaleDateString('fr-FR')}.`
+        : `Joueur actif, rapport de ${fmtDur(ageH)} : son stock et sa flotte ont pu bouger.`;
+      if (debris > 0.3 * gross && !raidAfter) why += ` ${Math.round(100 * debris / gross)} % du gain venait de sa flotte à quai.`; }
+    if (!(val >= SPY.minVal)) continue;
+    const fc = freeAt(byC[r.coords]), fpl = freeAt(byP[r.player]);
+    const item = { x, st, inact, val, why, ageH, coords: r.coords, player: r.player || '?', round: e.round, unknown: !!e.unknown };
+    if (fc || fpl) { item.free = Math.max(fc || 0, fpl || 0); item.byPlayer = !fc; blocked.push(item); } else list.push(item);
+  }
+  list.sort((a, b) => b.val - a.val);
+  // flight time for the reports without a computed fleet, and for the planets never spied: the fleet of your best raid
+  const typ = (list.find(it => !it.unknown) || {}).x; const units = typ && typ.e.ch && typ.e.ch.units && Object.keys(typ.e.ch.units).length ? typ.e.ch.units : { LC: 1 };
+  if (src) list.forEach(it => { if (!it.round) it.round = tripCost(units, src.p, it.coords, R, S, server).h; });
+  // zones of 10 systems, as on the map: where the value is
+  const zones = {}; list.forEach(it => { const [g, s] = it.coords.split(':').map(Number), k = g + ':' + Math.floor((s - 1) / 10);
+    const z = zones[k] || (zones[k] = { k, g, from: Math.floor((s - 1) / 10) * 10 + 1, val: 0, n: 0, sys: new Set() }); z.val += it.val; z.n++; z.sys.add(s); });
+  const zl = Object.values(zones).sort((a, b) => b.val - a.val);
+  // players: the sum of what their planets are worth spying
+  const pls = {}; list.forEach(it => { const p = pls[it.player] || (pls[it.player] = { name: it.player, st: it.st, val: 0, n: 0, coords: [] }); p.val += it.val; p.n++; p.coords.push(it.coords); });
+  const known = new Set(TG.list.map(t => t.key.replace(/L$/, '')));
+  // planets you never spied, from the universe of the game (bookmarklet)
+  let never = null; const U = CS.uni;
+  if (U && src) {
+    never = [];
+    for (const p of U.players) { const inact = spyInactive(p.st); if (!inact && !(p.mil <= 0.25 * p.eco)) continue; // active: only players with little military
+      const per = p.eco / Math.max(1, p.planets.length);
+      p.planets.forEach(q => { if (known.has(q.coords)) return; const t = tripCost(units, src.p, q.coords, R, S, server);
+        never.push({ p, coords: q.coords, moon: q.moon, inact, per, round: t.h, score: per * (inact ? 1 : 0.35) / (t.h + 0.5) }); }); }
+    never.sort((a, b) => b.score - a.score);
+    const neverBy = {}; never.forEach(n => { (neverBy[n.p.name] = neverBy[n.p.name] || []).push(n.coords); });
+    Object.values(pls).forEach(p => { p.others = neverBy[p.name] || []; });
+  }
+  return { list, blocked, fresh, zones: zl, players: Object.values(pls).sort((a, b) => b.val - a.val), never };
+}
+function tgSpyHtml(rows, src, S, P, now){
+  const f = OG.fmt; let plan; try { plan = spyPlan(rows, src, S, now); } catch (e) { return `<div class="panel note">Où sonder ensuite : ${esc(e.message)}</div>`; }
+  const { list, blocked, fresh, zones, players, never } = plan;
+  const zoneBtn = z => `<button class="ghost" data-zone="${z.k}" style="padding:4px 10px;font-size:12.5px" title="N'afficher que les cibles de cette zone">${z.g}:${z.from}-${z.from + 9}</button>`;
+  const top = zones[0];
+  const head = !list.length ? `<p style="margin:6px 0">Rien à resonder pour l'instant${fresh ? ` : tes ${fresh} cible${fresh > 1 ? 's' : ''} rentable${fresh > 1 ? 's' : ''} de moins d'une heure sont à attaquer, pas à sonder` : ''}.</p>`
+    : `<p style="margin:6px 0">Concentre tes sondes sur <b>${top.g}:${top.from}-${top.from + 9}</b> : ${top.n} planète${top.n > 1 ? 's' : ''} à resonder, environ <b>${f(top.val)}</b> de gain possible${top.sys.size <= 4 ? ` (système${top.sys.size > 1 ? 's' : ''} ${[...top.sys].sort((a, b) => a - b).map(s => spyGalaxy(top.g + ':' + s)).join(', ')})` : ''}.`
+      + (zones.length > 1 ? ` Ensuite : ${zones.slice(1, 4).map(z => `${z.g}:${z.from}-${z.from + 9} (${z.n}, ${f(z.val)})`).join(', ')}.` : '') + '</p>'
+      + `<div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px">${zones.slice(0, 6).map(zoneBtn).join('')}</div>`;
+  const valCell = it => it.unknown ? `<span class="warnc" title="Sa flotte ou sa défense est inconnue : ${Math.round(SPY.pUnknown * 100)} % du butin visible, le temps de le vérifier">≈ ${f(it.val)} ?</span>` : `<b class="ok">${f(it.val)}</b>`;
+  const tr = it => `<tr><td style="text-align:left;white-space:nowrap"><b>${esc(it.player)}</b>${spyBadge(it.st)} <span class="note">[${spyGalaxy(it.coords)}:${esc(it.coords.split(':')[2])}]${it.x.e.r.isMoon ? ' lune' : ''}</span></td>
+    <td>${valCell(it)}</td><td>${it.round ? fmtDur(it.round) : '–'}</td><td style="text-align:left;font-size:12px">${esc(it.why)}</td></tr>`;
+  const card = it => `<div class="tgc"><div class="hd"><div><b>${esc(it.player)}</b>${spyBadge(it.st)} <span class="note">[${spyGalaxy(it.coords)}:${esc(it.coords.split(':')[2])}]</span></div><div>${valCell(it)}</div></div><div class="note" style="font-size:12px;margin-top:4px">${esc(it.why)}${it.round ? ` Vol ${fmtDur(it.round)}.` : ''}</div></div>`;
+  const N = 12, shown = list.slice(0, N);
+  const tbl = shown.length ? `<h4 style="margin:10px 0 4px">Planètes à resonder <span class="note" style="font-weight:400;font-size:12px">${list.length > N ? `les ${N} meilleures sur ${list.length}` : list.length}</span></h4>
+    <div class="tg-cards">${shown.map(card).join('')}</div>
+    <div class="tg-wide" style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">Cible</th><th title="Gain net estimé d'un raid si tu la sondes maintenant">Gain estimé</th><th title="Aller-retour depuis la planète de départ choisie">Vol</th><th style="text-align:left">Pourquoi</th></tr></thead><tbody>${shown.map(tr).join('')}</tbody></table></div>` : '';
+  const pl = players.filter(p => p.n >= 2 || (p.others || []).length).slice(0, 5);
+  const plHtml = pl.length ? `<h4 style="margin:12px 0 4px">Joueurs à suivre</h4><ul style="margin:0;padding-left:18px;font-size:13px">${pl.map(p => `<li><b>${esc(p.name)}</b>${spyBadge(p.st)} : ${p.n} planète${p.n > 1 ? 's' : ''} à resonder, environ ${f(p.val)}${(p.others || []).length ? `, et ${p.others.length} autre${p.others.length > 1 ? 's' : ''} jamais sondée${p.others.length > 1 ? 's' : ''} (${p.others.slice(0, 4).map(c => `[${spyGalaxy(c)}:${c.split(':')[2]}]`).join(' ')}${p.others.length > 4 ? '…' : ''})` : ''}.</li>`).join('')}</ul>` : '';
+  const nv = never ? never.slice(0, 12) : [];
+  const ageU = CS.uni && CS.uni.at ? (now - CS.uni.at) / 864e5 : null;
+  const neverHtml = !never ? `<p class="note" style="font-size:12px;margin:10px 0 0">Pour voir aussi les planètes d'inactifs que tu n'as jamais sondées autour de toi, réinstalle le favori (onglet Export) et refais un export : il lit maintenant la liste des joueurs du serveur.</p>`
+    : !nv.length ? `<p class="note" style="font-size:12px;margin:10px 0 0">Aucune planète d'inactif jamais sondée dans tes galaxies : tu les as toutes dans tes Cibles.</p>`
+    : `<h4 style="margin:12px 0 4px">Jamais sondées <span class="note" style="font-weight:400;font-size:12px">${never.length} planète${never.length > 1 ? 's' : ''} d'inactifs ou de joueurs peu armés${ageU != null && ageU > 2 ? `, liste lue il y a ${Math.round(ageU)} j` : ''}</span></h4>
+      <div style="overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr><th style="text-align:left">Joueur</th><th>Planète</th><th title="Points d'économie du joueur divisés par son nombre de planètes : à peu près ce que rapportent ses mines">Économie / planète</th><th>Militaire</th><th>Vol</th></tr></thead><tbody>
+      ${nv.map(n => `<tr><td style="text-align:left;white-space:nowrap"><b>${esc(n.p.name)}</b>${spyBadge(n.p.st)}</td><td>[${spyGalaxy(n.coords)}:${esc(n.coords.split(':')[2])}]${n.moon ? ' + lune' : ''}</td><td>${f(n.per)}</td><td>${f(n.p.mil)}</td><td>${fmtDur(n.round)}</td></tr>`).join('')}</tbody></table></div>`;
+  const blk = blocked.length ? `<p class="note" style="font-size:12px;margin:10px 0 0">Pas la peine de sonder ${blocked.length === 1 ? 'cette cible' : `ces ${blocked.length} cibles`} tout de suite : 6 attaques en 24 h${blocked.some(b => b.byPlayer) ? ' (sur la planète ou sur le joueur)' : ''}, la règle anti-bash bloque. ${blocked.sort((a, b) => a.free - b.free).slice(0, 4).map(b => `${esc(b.player)} [${esc(b.coords)}] libre à ${hkTime(b.free, true)}`).join(', ')}${blocked.length > 4 ? '…' : ''}.</p>` : '';
+  return `<details class="panel spy" id="tgSpy" ${P.spy === false ? '' : 'open'} style="padding:12px 14px;margin:0 0 10px"><summary style="cursor:pointer;font-weight:600;font-family:inherit;font-size:15px">Où sonder ensuite</summary>
+    ${head}${tbl}${plHtml}${neverHtml}${blk}
+    <p class="note" style="font-size:11.5px;margin:10px 0 0">Gain estimé : le gain net du dernier rapport, ajusté à son âge. Un inactif garde l'essentiel de ses ressources (les trois quarts après 3 jours, car d'autres le pillent aussi) ; un joueur actif en garde environ 30 % après une journée, et sa flotte à quai a souvent bougé en quelques heures. Une planète que tu as pillée depuis retrouve ses ressources en environ 24 h. Flotte ou défense invisibles : ${Math.round(SPY.pUnknown * 100)} % du butin visible, car un joueur qui cache sa flotte à tes sondes est souvent bien défendu. Les rapports de moins d'une heure n'ont pas besoin d'une nouvelle sonde. Les coordonnées ouvrent le système dans la vue galaxie du jeu.</p></details>`;
+}
 function renderTargets(){
   if (!$('tgOut')) return;
   const res = CS.parsed; const S = settings();
@@ -1620,7 +1726,7 @@ function renderTargets(){
       <input id="tgFQ" type="search" placeholder="Joueur ou coordonnées" value="${esc(F.q || '')}" style="flex:1;min-width:150px;padding:5px 8px;font-size:16px">
       ${nF ? '<button class="ghost" id="tgFReset" style="padding:5px 10px;font-size:13px">Tout afficher</button>' : ''}
     </div></div>`;
-  $('tgOut').innerHTML = tgMapHtml(rows, P, now) + bar + (shown.length ? cardsHtml + `<div class="panel tg-wide" style="padding:0;overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr>${COLS.map(([c, l]) => `<th data-col="${c}" style="cursor:pointer;user-select:none;white-space:nowrap${c === 'name' ? ';text-align:left' : ''}">${l}${arrow(c)}</th>`).join('')}<th></th></tr></thead><tbody>${shown.map((x, i) => { const e = x.e;
+  $('tgOut').innerHTML = tgSpyHtml(rows, src, S, P, now) + tgMapHtml(rows, P, now) + bar + (shown.length ? cardsHtml + `<div class="panel tg-wide" style="padding:0;overflow-x:auto"><table class="mx" style="font-size:12.5px"><thead><tr>${COLS.map(([c, l]) => `<th data-col="${c}" style="cursor:pointer;user-select:none;white-space:nowrap${c === 'name' ? ';text-align:left' : ''}">${l}${arrow(c)}</th>`).join('')}<th></th></tr></thead><tbody>${shown.map((x, i) => { const e = x.e;
     return `<tr><td style="text-align:left;color:var(--txt);white-space:nowrap">${name(e)}</td><td>${repCell(x)}</td><td>${f(e.lootWant)}</td><td>${defCell(e)}</td>
       ${e.unknown ? '<td colspan="3" class="warnc" style="text-align:center"><b>À resonder</b></td>' : `<td>${winCell(e)}</td><td style="font-weight:600">${gainCell(e)}</td><td>${e.ok ? f(e.perH) : '–'}</td>`}
       <td>${raidCell(x)}</td><td style="white-space:nowrap">${btn(x, i)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="panel note">Aucune cible ne passe ces filtres.</div>');
@@ -1638,6 +1744,7 @@ function renderTargets(){
   const rowsOut = shown;
   $('tgOut').querySelectorAll('[data-zone]').forEach(b => b.onclick = () => { P.f.zone = P.f.zone === b.dataset.zone ? '' : b.dataset.zone; save(); });
   if ($('tgZoneX')) $('tgZoneX').onclick = () => { P.f.zone = ''; save(); };
+  if ($('tgSpy')) $('tgSpy').addEventListener('toggle', () => { const o = $('tgSpy').open; if ((P.spy !== false) !== o) { P.spy = o; store.set('og_tgview', JSON.stringify(P)); } });
   if ($('tgMap')) $('tgMap').addEventListener('toggle', () => { const o = $('tgMap').open; if ((P.map !== false) !== o) { P.map = o; store.set('og_tgview', JSON.stringify(P)); } });
   if ($('tgRedo')) $('tgRedo').onclick = () => { TG.force = true; renderTargets(); };
   $('tgOut').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { TG.list = TG.list.filter(x => x.key !== b.dataset.del); tgSave(); renderTargets(); });

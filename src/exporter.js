@@ -223,6 +223,29 @@
       parts.push(sv.join('\n'));
     } catch (e) { diag.push('serverData : ' + e.message); }
 
+    // ---------- the universe, from the game's public API: every player near you, to find the planets you never spied ----------
+    // players.xml (status: i inactive, I inactive 28 days, v vacation, b banned, a admin), universe.xml (planets, refreshed weekly),
+    // highscore.xml (points: 0 total, 1 economy, 3 military). Kept: your galaxies and the next ones, players you can attack.
+    try {
+      const xml = async u => new DOMParser().parseFromString(await (await fetch(location.origin + '/api/' + u)).text(), 'text/xml');
+      const [pl, un, hT, hE, hM, sd] = await Promise.all(['players.xml', 'universe.xml', 'highscore.xml?category=1&type=0', 'highscore.xml?category=1&type=1', 'highscore.xml?category=1&type=3', 'serverData.xml'].map(xml));
+      const sc = d => { const o = {}; d.querySelectorAll('player').forEach(p => { o[p.getAttribute('id')] = Math.round(parseFloat(p.getAttribute('score')) || 0); }); return o; };
+      const T = sc(hT), E = sc(hE), M = sc(hM);
+      const me = document.querySelector('meta[name="ogame-player-id"]')?.content || '';
+      const lim = +(sd.querySelector('newbieProtectionLimit')?.textContent || 0), high = +(sd.querySelector('newbieProtectionHigh')?.textContent || 0);
+      const gals = new Set(); planets.forEach(p => { const g = +p.coords.split(':')[0]; if (g) [g - 1, g, g + 1].forEach(x => gals.add(x)); });
+      const myPts = T[me] || 0;
+      // newbie protection: under the low limit you cannot hit someone 5 times smaller than you, up to the high one 10 times
+      const shielded = t => high > 0 && t < high && myPts >= (t < lim ? 5 : 10) * t;
+      const who = {}; pl.querySelectorAll('player').forEach(p => { who[p.getAttribute('id')] = { name: p.getAttribute('name') || '?', st: p.getAttribute('status') || '' }; });
+      const by = {}; un.querySelectorAll('planet').forEach(p => { const id = p.getAttribute('player'), c = p.getAttribute('coords') || ''; if (!id || id === me || !gals.has(+c.split(':')[0])) return;
+        (by[id] = by[id] || []).push(c + (p.querySelector('moon') ? 'L' : '')); });
+      const rows = []; for (const [id, cs] of Object.entries(by)) { const w = who[id]; if (!w || /[vba]/.test(w.st) || shielded(T[id] || 0)) continue;
+        rows.push(`Joueur univers: ${id}|${w.st}|${T[id] || 0}|${E[id] || 0}|${M[id] || 0}|${cs.join(',')}|${w.name.replace(/[\r\n|]/g, ' ')}`); }
+      parts.push(['Univers du serveur:', `Adresse du jeu: ${location.origin}`, `Mon joueur: ${me} ${myPts}`, `Protection debutants: ${lim} ${high}`, `Univers lu: ${Date.now()}`, ...rows].join('\n') + '\n');
+      if (!rows.length) diag.push('univers : aucun joueur lu');
+    } catch (e) { diag.push('univers : ' + e.message); }
+
     const offs = [...document.querySelectorAll('#officers a')].filter(a => /\bon\b/.test(a.className)).map(a => (a.className.match(/\b(commander|admiral|engineer|geologist|technocrat)\b/) || [])[1]).filter(Boolean);
     const head = 'Date export: ' + Date.now() + '\n' + (document.querySelector('#officers') ? 'Officiers actifs: ' + (offs.join(', ') || 'aucun') + '\n' : '');
     const text = head + '\n' + parts.join('\n');
