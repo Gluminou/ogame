@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.22.1",
+    "date": "2026-12-20",
+    "notes": [
+      "Pied de page plus compact : la ligne de synchronisation ne garde que le numéro de version, et tient sur une ligne sur téléphone."
+    ]
+  },
+  {
     "version": "1.22.0",
     "date": "2026-12-20",
     "notes": [

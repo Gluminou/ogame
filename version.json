@@ -1,10 +1,8 @@
 {
-  "v": "202612200155",
-  "version": "1.22.0",
+  "v": "202612201541",
+  "version": "1.22.1",
   "date": "2026-12-20",
   "notes": [
-    "Cibles : nouveau panneau « Où sonder ensuite ». Il classe les planètes à resonder selon le gain qu'elles devraient rapporter maintenant (âge du rapport, joueur inactif ou actif, pillage depuis, flotte ou défense invisibles), indique la zone de 10 systèmes à sonder en premier et les joueurs à suivre. Les coordonnées ouvrent le système dans la vue galaxie du jeu.",
-    "Cibles : les planètes attaquées 6 fois en 24 heures sont mises de côté (règle anti-bash), avec l'heure où elles se libèrent.",
-    "Favori : il lit aussi la liste des joueurs du serveur pour montrer les planètes d'inactifs que tu n'as jamais sondées. Réinstalle-le puis refais un export."
+    "Pied de page plus compact : la ligne de synchronisation ne garde que le numéro de version, et tient sur une ligne sur téléphone."
   ]
 }
