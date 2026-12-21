@@ -1,9 +1,8 @@
 {
-  "v": "202612210946",
-  "version": "1.23.0",
-  "date": "2026-12-21",
+  "v": "202612211706",
+  "version": "1.23.1",
+  "date": "2026-12-22",
   "notes": [
-    "Stockage : les rapports d'espionnage et de combat sont gardés compressés, sans perte, environ trois fois plus petits. L'app passe de 6,5 Mo à environ 2,2 Mo dans le stockage du navigateur, partagé par toutes tes apps gluminou.github.io. La conversion se fait toute seule à la première ouverture.",
-    "Sur un autre appareil, ouvre l'app une fois pour qu'elle se mette à jour : une ancienne version n'affiche pas les rapports compressés."
+    "Pied de page commun : emplacement prévu pour des liens propres à une app (aucun ici, rien ne change à l'écran)."
   ]
 }
