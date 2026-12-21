@@ -256,3 +256,13 @@ node tools/release.mjs patch "Ce qui change, en mots simples"
 ```
 
 `patch` pour une correction, `minor` pour une nouveauté visible, `major` pour une refonte. Le script garde la page, `version.json` et `changelog.json` en accord, puis relance `node tools/build.js`. La section elle-même est `updates.js`, commune à toutes les apps.
+
+## Données
+
+Les données synchronisées sont dans `data.json` du dépôt privé
+Gluminou/ogame-data. Depuis la version 1.23.0, les rapports d'espionnage
+(`og_targets`) et de combat (`og_hist`) y sont compressés (champ `z`, texte
+exact du rapport passé par lz-string `compressToUTF16`), environ trois fois
+plus petits : le stockage du navigateur est partagé par toutes les apps de
+gluminou.github.io et la synchro en garde une seconde copie. Pour les lire
+en clair : `node tools/donnees.mjs chemin/vers/data.json > clair.json`.

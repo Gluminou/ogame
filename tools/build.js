@@ -14,7 +14,7 @@ const root = path.join(__dirname, '..'); const src = f => fs.readFileSync(path.j
   const V = `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
 
   let h = src('template.html');
-  h = h.replace('/*ENGINE*/', () => src('engine.js')).replace('/*COMBAT*/', () => src('combat.js'))
+  h = h.replace('/*LZ*/', () => src('lz-string.js')).replace('/*ENGINE*/', () => src('engine.js')).replace('/*COMBAT*/', () => src('combat.js'))
     .replace('/*DATA*/', () => JSON.stringify('')).replace('/*BOOKMARKLET*/', () => JSON.stringify(bookmarklet))
     .replace('/*VERSION*/', V);
   // shared scripts get a fingerprint of their content: a browser cache can never serve an older copy with a new page
