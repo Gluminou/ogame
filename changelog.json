@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.23.2",
+    "date": "2026-12-22",
+    "notes": [
+      "Pied de page commun : mots en chinois simplifié pour les pages en mandarin (rien ne change ici)"
+    ]
+  },
+  {
     "version": "1.23.1",
     "date": "2026-12-22",
     "notes": [

@@ -1,8 +1,8 @@
 {
-  "v": "202612211706",
-  "version": "1.23.1",
+  "v": "202612211759",
+  "version": "1.23.2",
   "date": "2026-12-22",
   "notes": [
-    "Pied de page commun : emplacement prévu pour des liens propres à une app (aucun ici, rien ne change à l'écran)."
+    "Pied de page commun : mots en chinois simplifié pour les pages en mandarin (rien ne change ici)"
   ]
 }
