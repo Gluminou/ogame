@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.23.3",
+    "date": "2026-12-22",
+    "notes": [
+      "Pied de page commun : emplacement optionnel pour une question d'adulte (pas utilisé ici, rien ne change)"
+    ]
+  },
+  {
     "version": "1.23.2",
     "date": "2026-12-22",
     "notes": [

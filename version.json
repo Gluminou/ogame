@@ -1,8 +1,8 @@
 {
-  "v": "202612211759",
-  "version": "1.23.2",
+  "v": "202612220252",
+  "version": "1.23.3",
   "date": "2026-12-22",
   "notes": [
-    "Pied de page commun : mots en chinois simplifié pour les pages en mandarin (rien ne change ici)"
+    "Pied de page commun : emplacement optionnel pour une question d'adulte (pas utilisé ici, rien ne change)"
   ]
 }
