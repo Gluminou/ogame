@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.23.6",
+    "date": "2026-12-26",
+    "notes": [
+      "Synchronisation : ce que tu viens de faire n'est plus effacé quand GitHub renvoie une copie un peu ancienne juste après un envoi"
+    ]
+  },
+  {
     "version": "1.23.5",
     "date": "2026-12-25",
     "notes": [

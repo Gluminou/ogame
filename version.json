@@ -1,8 +1,8 @@
 {
-  "v": "202612251143",
-  "version": "1.23.5",
-  "date": "2026-12-25",
+  "v": "202612260457",
+  "version": "1.23.6",
+  "date": "2026-12-26",
   "notes": [
-    "Synchronisation commune : un nombre qui ne fait que monter peut garder la plus grande valeur quand deux appareils l'ont changé (pas utilisé ici, rien ne change)"
+    "Synchronisation : ce que tu viens de faire n'est plus effacé quand GitHub renvoie une copie un peu ancienne juste après un envoi"
   ]
 }
